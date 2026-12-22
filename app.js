@@ -922,19 +922,47 @@
     el.proModal.hidden = true;
   }
 
-  async function copyText(text, successMsg) {
-    try {
-      await navigator.clipboard.writeText(text);
-      showToast(successMsg);
-    } catch {
+  const copyBtnTimers = new WeakMap();
+
+  function flashButtonCopied(btn) {
+    if (!btn) return;
+    if (!btn.dataset.originalLabel) {
+      btn.dataset.originalLabel = btn.textContent;
+    }
+    btn.textContent = 'Copied!';
+    clearTimeout(copyBtnTimers.get(btn));
+    const timer = setTimeout(() => {
+      btn.textContent = btn.dataset.originalLabel;
+    }, 1800);
+    copyBtnTimers.set(btn, timer);
+  }
+
+  async function copyText(text, successMsg, buttonEl) {
+    let copied = false;
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      try {
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      } catch {
+        copied = false;
+      }
+    }
+    if (!copied) {
       const ta = document.createElement('textarea');
       ta.value = text;
+      ta.setAttribute('readonly', '');
       ta.style.position = 'fixed';
+      ta.style.top = '0';
+      ta.style.left = '-9999px';
       ta.style.opacity = '0';
       document.body.appendChild(ta);
       ta.select();
-      document.execCommand('copy');
+      ta.setSelectionRange(0, text.length);
+      copied = document.execCommand('copy');
       document.body.removeChild(ta);
+    }
+    if (copied) {
+      flashButtonCopied(buttonEl);
       showToast(successMsg);
     }
   }
@@ -1055,7 +1083,7 @@
   el.btnCloseModal.addEventListener('click', closeProModal);
   el.btnModalOk.addEventListener('click', closeProModal);
   el.btnCopyAddress.addEventListener('click', () => {
-    copyText(el.proAddress.textContent.trim(), 'Copied deposit address');
+    copyText(el.proAddress.textContent.trim(), 'Copied deposit address', el.btnCopyAddress);
   });
   el.btnCopyEmail.addEventListener('click', () => {
     copyText(el.proEmail.textContent.trim(), 'Copied contact email');
