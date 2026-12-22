@@ -821,10 +821,45 @@ body {
   border-radius: var(--radius-sm);
   padding: 12px 14px;
   display: grid;
-  gap: 6px;
+  gap: 8px;
   font-size: 13px;
   color: var(--text);
   margin-bottom: 14px;
+}
+
+.pro-pay-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.pro-pay-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.pro-pay-value {
+  font-size: 13px;
+  color: var(--text);
+  text-align: right;
+}
+
+.pro-pay-address-block {
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+  display: grid;
+  gap: 5px;
+}
+
+.pro-address-code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  word-break: break-all;
 }
 
 .pro-contact-box {

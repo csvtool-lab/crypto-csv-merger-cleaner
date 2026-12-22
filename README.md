@@ -1,5 +1,7 @@
 # crypto-csv-merger-cleaner
 
+Live tool: https://csvtool-lab.github.io/crypto-csv-merger-cleaner/
+
 A pure client-side single-page web tool (`index.html` + `app.js` + `style.css`) for merging, deduplicating, normalizing, and summarizing crypto exchange CSV statements directly in your browser.
 
 > **100% Local Processing — No wallet connection, no private keys, files never leave your browser.**
@@ -65,7 +67,7 @@ Expected result for the two sample files: **24** raw rows, **5** duplicates remo
 - No live exchange API sync, wallet connection, or on-chain transaction fetching.
 - No fiat price lookups, cost-basis/tax-lot calculation (FIFO/LIFO/HIFO), or capital gains reports.
 - No automatic double-entry trade pairing or transfer-matching across wallets.
-- Full-dataset export (> 50 rows) is shown as a **PRO placeholder modal** only (one-time purchase placeholder, USDT payment placeholder, and contact email placeholder).
+- Full-dataset export (> 50 rows) requires a one-time unlock: **5 USDT (One-Time Unlock)** via **USDT on Arbitrum One** (`0x488935465b40f14EEfD97FD33E0931EdA8b8E822`). After sending, email your TxHash to `csvtoollab@proton.me` to receive the full-export version. Digital tool purchases are final.
 
 ---
 

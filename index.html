@@ -257,24 +257,42 @@
     </footer>
   </div>
 
-  <!-- PRO modal placeholder (one-time purchase, USDT payment, contact email) -->
+  <!-- PRO one-time unlock modal (manual USDT transfer, contact email) -->
   <div class="modal-backdrop" id="pro-modal" hidden role="dialog" aria-modal="true" aria-labelledby="pro-modal-title">
     <div class="modal-card">
       <button type="button" class="modal-close" id="btn-close-modal" aria-label="Close modal">×</button>
-      <div class="pro-modal-badge">PRO · PLACEHOLDER</div>
+      <div class="pro-modal-badge">PRO · ONE-TIME UNLOCK</div>
       <h2 id="pro-modal-title">Export All Rows (One-Time Unlock)</h2>
 
       <div class="pro-feature-box">
-        <div class="pro-feature-item"><strong>One-Time Purchase (Placeholder):</strong> Unlock unlimited full-dataset CSV export with a single payment—no subscription or account required.</div>
-        <div class="pro-feature-item"><strong>USDT Payment (Placeholder):</strong> Manual USDT transfer instructions (network &amp; address) will be provided here upon release.</div>
+        <div class="pro-pay-row">
+          <span class="pro-pay-label">Price</span>
+          <span class="pro-pay-value"><strong>5 USDT (One-Time Unlock)</strong></span>
+        </div>
+        <div class="pro-pay-row">
+          <span class="pro-pay-label">Token</span>
+          <span class="pro-pay-value">USDT</span>
+        </div>
+        <div class="pro-pay-row">
+          <span class="pro-pay-label">Network</span>
+          <span class="pro-pay-value">Arbitrum One (send on this network only)</span>
+        </div>
+        <div class="pro-pay-address-block">
+          <span class="pro-pay-label">Deposit Address</span>
+          <div class="pro-email-row">
+            <code class="pro-address-code" id="pro-address">0x488935465b40f14EEfD97FD33E0931EdA8b8E822</code>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-address">Copy Address</button>
+          </div>
+        </div>
       </div>
 
       <div class="pro-contact-box">
-        <div class="pro-contact-label">Contact email (placeholder):</div>
+        <div class="pro-contact-label">Contact email:</div>
         <div class="pro-email-row">
-          <code id="pro-email">pro-support@csvcleaner.example</code>
+          <code id="pro-email">csvtoollab@proton.me</code>
           <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-email">Copy Email</button>
         </div>
+        <p class="pro-placeholder-note">After sending, email your TxHash to the address above to receive your full-export version. Digital tool purchases are final.</p>
       </div>
 
       <div class="modal-actions">

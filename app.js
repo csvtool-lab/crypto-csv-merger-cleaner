@@ -116,6 +116,8 @@
     proModal: document.getElementById('pro-modal'),
     btnCloseModal: document.getElementById('btn-close-modal'),
     btnModalOk: document.getElementById('btn-modal-ok'),
+    btnCopyAddress: document.getElementById('btn-copy-address'),
+    proAddress: document.getElementById('pro-address'),
     btnCopyEmail: document.getElementById('btn-copy-email'),
     proEmail: document.getElementById('pro-email'),
     toast: document.getElementById('toast')
@@ -1052,8 +1054,11 @@
   el.btnExportPro.addEventListener('click', openProModal);
   el.btnCloseModal.addEventListener('click', closeProModal);
   el.btnModalOk.addEventListener('click', closeProModal);
+  el.btnCopyAddress.addEventListener('click', () => {
+    copyText(el.proAddress.textContent.trim(), 'Copied deposit address');
+  });
   el.btnCopyEmail.addEventListener('click', () => {
-    copyText(el.proEmail.textContent.trim(), 'Copied placeholder email');
+    copyText(el.proEmail.textContent.trim(), 'Copied contact email');
   });
   el.proModal.addEventListener('click', e => {
     if (e.target === el.proModal) closeProModal();
