@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Crypto CSV Merger &amp; Cleaner</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Prominent local-processing privacy banner -->
+  <div class="privacy-banner" role="status">
+    <svg class="icon-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+      <path d="m9 12 2 2 4-4"></path>
+    </svg>
+    <span><strong>100% Local Processing</strong> — No wallet connection, no private keys, files never leave your browser.</span>
+  </div>
+
+  <div class="app-shell">
+    <header class="app-header">
+      <div class="header-main">
+        <div class="logo-mark" aria-hidden="true">CSV</div>
+        <div>
+          <h1>Crypto CSV Merger &amp; Cleaner</h1>
+          <p class="subtitle">Merge multi-exchange CSVs locally with deduplication, header mapping, separate fee totals, timestamp normalization, and UTF-8 BOM export.</p>
+        </div>
+      </div>
+      <div class="header-badges">
+        <span class="badge badge-neutral">No Backend</span>
+        <span class="badge badge-neutral">Exact Decimal Math</span>
+        <span class="badge badge-emerald">Works Offline</span>
+      </div>
+    </header>
+
+    <!-- Core stats -->
+    <section class="stats-grid" aria-label="Cleaning summary stats">
+      <div class="stat-card">
+        <div class="stat-label">Raw Rows</div>
+        <div class="stat-value" id="stat-raw">0</div>
+        <div class="stat-hint" id="stat-files">0 files loaded</div>
+      </div>
+      <div class="stat-card stat-card-warn">
+        <div class="stat-label">Duplicates Removed</div>
+        <div class="stat-value" id="stat-dups">0</div>
+        <div class="stat-hint">By TxHash + Time + Coin + Amount</div>
+      </div>
+      <div class="stat-card stat-card-good">
+        <div class="stat-label">Valid Clean Rows</div>
+        <div class="stat-value" id="stat-valid">0</div>
+        <div class="stat-hint" id="stat-time-hint">Standardized to YYYY-MM-DD HH:MM:SS (UTC)</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Assets Found</div>
+        <div class="stat-value" id="stat-coins">0</div>
+        <div class="stat-hint" id="stat-cross-fee">0 cross-currency fees</div>
+      </div>
+    </section>
+
+    <!-- Upload & controls -->
+    <section class="panel upload-panel">
+      <div class="drop-zone" id="drop-zone" tabindex="0" role="button" aria-label="Drag and drop or select multiple CSV files">
+        <input type="file" id="file-input" accept=".csv,text/csv" multiple hidden />
+        <div class="drop-zone-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+            <polyline points="17 8 12 3 7 8"></polyline>
+            <line x1="12" y1="3" x2="12" y2="15"></line>
+          </svg>
+        </div>
+        <div class="drop-zone-text">
+          <strong>Drop multiple .csv files here</strong>, or <span class="link-like">browse files</span>
+        </div>
+        <div class="drop-zone-sub">
+          Compatible with Binance, OKX, and custom exchange exports. Auto-detects UTF-8 / GBK encoding directly in browser memory.
+        </div>
+      </div>
+
+      <div class="controls-bar">
+        <div class="controls-left">
+          <label class="control-item">
+            <span>Target Timezone</span>
+            <select id="timezone-select">
+              <option value="UTC" selected>UTC (Recommended)</option>
+              <option value="UTC+8">UTC+8</option>
+            </select>
+          </label>
+          <label class="control-item">
+            <span>Sort Order</span>
+            <select id="sort-select">
+              <option value="asc" selected>Oldest First (Asc)</option>
+              <option value="desc">Newest First (Desc)</option>
+            </select>
+          </label>
+        </div>
+        <div class="controls-right">
+          <button type="button" class="btn btn-primary" id="btn-merge" disabled>
+            Merge &amp; Deduplicate
+          </button>
+          <button type="button" class="btn btn-ghost" id="btn-clear" disabled>
+            Clear All
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Loaded files & manual column mapping -->
+    <section class="panel" id="mapping-section" hidden>
+      <div class="panel-header">
+        <div>
+          <h2>Loaded Files &amp; Column Mapping</h2>
+          <p class="panel-desc">Common exchange headers (Binance / OKX, etc.) are auto-matched. Override any dropdown below to recalculate instantly.</p>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-mapping">Collapse Mapping</button>
+      </div>
+      <div id="file-cards" class="file-cards"></div>
+    </section>
+
+    <!-- Empty state -->
+    <section class="panel empty-state" id="empty-state">
+      <h2>Solve 5 Common Crypto CSV Headaches in Seconds</h2>
+      <p class="panel-desc">Try dropping <code>sample_binance.csv</code> and <code>sample_okx.csv</code> from this folder into the upload area above.</p>
+      <div class="feature-grid">
+        <div class="feature-card">
+          <div class="feature-num">01</div>
+          <h3>Duplicate Imports</h3>
+          <p>Merge multiple CSVs and deduplicate by <code>TxHash + Time + Coin + Amount</code> with live row counts.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-num">02</div>
+          <h3>Inconsistent Headers</h3>
+          <p>Auto-map <code>UTC_Time / Coin / Change</code> and <code>Time / Currency / Amount</code>, with manual overrides.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-num">03</div>
+          <h3>Fees Mixed with Net</h3>
+          <p>Summarize net change and cumulative fees separately per asset, including cross-currency fees (BNB / OKB).</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-num">04</div>
+          <h3>Excel Encoding Issues</h3>
+          <p>Export clean UTF-8 CSV with a BOM header so Excel opens special characters and Chinese text properly.</p>
+        </div>
+        <div class="feature-card">
+          <div class="feature-num">05</div>
+          <h3>Messy Timestamps</h3>
+          <p>Normalize milliseconds and timezone suffixes into sorted <code>YYYY-MM-DD HH:MM:SS</code> strings.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Results area -->
+    <div id="results-area" hidden>
+      <!-- Per-currency summary -->
+      <section class="panel">
+        <div class="panel-header">
+          <div>
+            <h2>Summary by Asset (Net Change vs. Fees)</h2>
+            <p class="panel-desc">Exchanges use different fee sign conventions (e.g., negative on OKX, positive on Binance). Cumulative fees are totaled using absolute values.</p>
+          </div>
+        </div>
+        <div class="table-wrap">
+          <table class="data-table" id="summary-table">
+            <thead>
+              <tr>
+                <th>Asset</th>
+                <th class="num">Ledger Rows</th>
+                <th class="num">Net Change</th>
+                <th class="num">Fee Entries</th>
+                <th class="num">Total Fee</th>
+                <th>Asset Role</th>
+              </tr>
+            </thead>
+            <tbody id="summary-tbody"></tbody>
+          </table>
+        </div>
+        <p class="table-note">
+          Calculation note: <strong>Net Change</strong> sums the mapped <code>Amount / Change</code> column as reported in your CSV files without subtracting or adding the <code>Fee</code> column—so whether a same-currency fee is already reflected in Net Change depends on your exchange's CSV convention. Each row in the detail table below represents a single exchange ledger leg (for example, a spot trade typically appears as separate base and quote rows).
+        </p>
+      </section>
+
+      <!-- Cleaned ledger detail & export -->
+      <section class="panel">
+        <div class="panel-header panel-header-wrap">
+          <div>
+            <h2>Cleaned Ledger Details</h2>
+            <p class="panel-desc" id="detail-subtitle">Sorted by standardized timestamp.</p>
+          </div>
+          <div class="export-actions">
+            <button type="button" class="btn btn-secondary" id="btn-export-free">
+              Export CSV (UTF-8 BOM)
+            </button>
+            <button type="button" class="btn btn-pro" id="btn-export-pro">
+              Export All Rows <span class="pro-pill">PRO</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="filter-bar">
+          <input type="search" id="search-input" class="search-input" placeholder="Filter by asset, type, TxHash, or source file..." />
+          <label class="checkbox-label">
+            <input type="checkbox" id="filter-cross-fee" />
+            <span>Cross-currency fees only</span>
+          </label>
+          <span class="filter-count" id="filter-count">Showing 0 / 0 rows</span>
+        </div>
+
+        <div class="table-wrap table-scroll">
+          <table class="data-table" id="detail-table">
+            <thead>
+              <tr>
+                <th class="sortable" id="th-time" role="button" tabindex="0">
+                  Time (<span id="th-tz-label">UTC</span>) <span id="sort-arrow">↑</span>
+                </th>
+                <th>Type</th>
+                <th>Coin</th>
+                <th class="num">Amount</th>
+                <th class="num">Fee</th>
+                <th>Fee Coin</th>
+                <th>TxHash</th>
+                <th>Source File</th>
+              </tr>
+            </thead>
+            <tbody id="detail-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- Removed duplicates audit drawer -->
+      <section class="panel" id="dups-panel" hidden>
+        <div class="panel-header">
+          <div>
+            <h2>Removed Duplicates (<span id="dups-count-badge">0</span>)</h2>
+            <p class="panel-desc">These rows matched an earlier record on TxHash + UTC time (to the second) + Coin + Amount and were removed.</p>
+          </div>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-dups">Show List</button>
+        </div>
+        <div class="table-wrap table-scroll" id="dups-table-wrap" hidden>
+          <table class="data-table data-table-muted">
+            <thead>
+              <tr>
+                <th>Time (UTC)</th>
+                <th>Coin</th>
+                <th class="num">Amount</th>
+                <th>TxHash</th>
+                <th>Duplicate Source</th>
+                <th>Matched With</th>
+              </tr>
+            </thead>
+            <tbody id="dups-tbody"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <footer class="app-footer">
+      Pure client-side tool · Zero network requests · No analytics · Always review exported CSVs before accounting or tax filing
+    </footer>
+  </div>
+
+  <!-- PRO modal placeholder (one-time purchase, USDT payment, contact email) -->
+  <div class="modal-backdrop" id="pro-modal" hidden role="dialog" aria-modal="true" aria-labelledby="pro-modal-title">
+    <div class="modal-card">
+      <button type="button" class="modal-close" id="btn-close-modal" aria-label="Close modal">×</button>
+      <div class="pro-modal-badge">PRO · PLACEHOLDER</div>
+      <h2 id="pro-modal-title">Export All Rows (One-Time Unlock)</h2>
+
+      <div class="pro-feature-box">
+        <div class="pro-feature-item"><strong>One-Time Purchase (Placeholder):</strong> Unlock unlimited full-dataset CSV export with a single payment—no subscription or account required.</div>
+        <div class="pro-feature-item"><strong>USDT Payment (Placeholder):</strong> Manual USDT transfer instructions (network &amp; address) will be provided here upon release.</div>
+      </div>
+
+      <div class="pro-contact-box">
+        <div class="pro-contact-label">Contact email (placeholder):</div>
+        <div class="pro-email-row">
+          <code id="pro-email">pro-support@csvcleaner.example</code>
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-email">Copy Email</button>
+        </div>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn btn-primary" id="btn-modal-ok">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast notification -->
+  <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
