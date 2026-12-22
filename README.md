@@ -1,5 +1,5 @@
 # crypto-csv-merger-cleaner
-
+![Demo](./demo.gif)
 Live tool: https://csvtool-lab.github.io/crypto-csv-merger-cleaner/
 
 A pure client-side single-page web tool (`index.html` + `app.js` + `style.css`) for merging, deduplicating, normalizing, and summarizing crypto exchange CSV statements directly in your browser.
