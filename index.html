@@ -5,6 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Crypto CSV Merger &amp; Cleaner</title>
   <link rel="stylesheet" href="style.css" />
+  <style>
+    .pay-network-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+    .pay-network-btn.pay-network-active { outline: 2px solid currentColor; font-weight: 700; }
+    .pro-pay-warning { border: 1px solid #b45309; background: #fffbeb; color: #92400e;
+      border-radius: 8px; padding: 10px 12px; margin: 12px 0; font-size: 14px; }
+    .pro-pay-status { margin: 10px 0; font-size: 14px; }
+    .pro-pay-status[data-kind="error"] { color: #b91c1c; }
+    .pro-pay-status[data-kind="success"] { color: #047857; }
+    .pro-txhash-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
+    .pro-txhash-input { flex: 1 1 260px; padding: 8px; font-family: monospace; }
+  </style>
 </head>
 <body>
   <!-- Prominent local-processing privacy banner -->
@@ -13,7 +24,7 @@
       <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
       <path d="m9 12 2 2 4-4"></path>
     </svg>
-    <span><strong>100% Local Processing</strong> — No wallet connection, no private keys, files never leave your browser.</span>
+    <span><strong>Local CSV Processing</strong> — No wallet connection, no private keys. CSV files stay in your browser and are never uploaded.</span>
   </div>
 
   <div class="app-shell">
@@ -26,9 +37,14 @@
         </div>
       </div>
       <div class="header-badges">
-        <span class="badge badge-neutral">No Backend</span>
+        <span class="badge badge-neutral">Local CSV Engine</span>
         <span class="badge badge-neutral">Exact Decimal Math</span>
-        <span class="badge badge-emerald">Works Offline</span>
+        <span class="badge badge-emerald">Supabase Auth</span>
+        <span class="auth-controls" id="auth-controls">
+          <button type="button" class="btn btn-secondary btn-sm" id="btn-auth-open">Sign In</button>
+          <span class="auth-user-email" id="auth-user-email" hidden></span>
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-auth-signout" hidden>Sign Out</button>
+        </span>
       </div>
     </header>
 
@@ -189,6 +205,12 @@
             <button type="button" class="btn btn-secondary" id="btn-export-free">
               Export CSV (UTF-8 BOM)
             </button>
+            <button type="button" class="btn btn-secondary" id="btn-export-koinly">
+              Export Koinly CSV
+            </button>
+            <button type="button" class="btn btn-secondary" id="btn-export-coinledger">
+              Export CoinLedger CSV
+            </button>
             <button type="button" class="btn btn-pro" id="btn-export-pro">
               Export All Rows <span class="pro-pill">PRO</span>
             </button>
@@ -250,49 +272,125 @@
           </table>
         </div>
       </section>
+
+      <!-- Anomalies & possible time gaps -->
+      <section class="panel" id="anomalies-panel" hidden>
+        <div class="panel-header panel-header-wrap">
+          <div>
+            <h2>Anomalies &amp; Possible Gaps (<span id="anomalies-count-badge">0</span>)</h2>
+            <p class="panel-desc">Anomaly rows (unknown coin, invalid amount/time, missing type) are excluded from CSV export and listed here with their source row. Possible gaps are same-file periods over 90 days with no records — just a hint to check for missing exports; they may also be normal inactivity.</p>
+          </div>
+          <div class="export-actions">
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-download-anomalies">Download Anomalies CSV</button>
+            <button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-anomalies">Show List</button>
+          </div>
+        </div>
+        <div id="anomalies-table-wrap" hidden>
+          <div class="table-wrap table-scroll">
+            <table class="data-table data-table-muted">
+              <thead>
+                <tr>
+                  <th>Source File</th>
+                  <th class="num">Row</th>
+                  <th>Reason</th>
+                  <th>Type</th>
+                  <th>Coin</th>
+                  <th class="num">Amount</th>
+                </tr>
+              </thead>
+              <tbody id="anomalies-tbody"></tbody>
+            </table>
+          </div>
+          <p class="table-note">Possible time gaps (same file, over 90 days between records). This is only a hint — it may simply mean no trading activity in that period.</p>
+          <div class="table-wrap table-scroll">
+            <table class="data-table data-table-muted">
+              <thead>
+                <tr>
+                  <th>Source File</th>
+                  <th>From (UTC)</th>
+                  <th>To (UTC)</th>
+                  <th class="num">Gap (days)</th>
+                </tr>
+              </thead>
+              <tbody id="gaps-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
     </div>
 
     <footer class="app-footer">
-      Pure client-side tool · Zero network requests · No analytics · Always review exported CSVs before accounting or tax filing
+      CSV files are processed locally and never uploaded · Page loads Supabase SDK from CDN; sign-in, session restore, and Pro checks connect to Supabase · No analytics · Always review exported CSVs before accounting or tax filing
     </footer>
   </div>
 
-  <!-- PRO one-time unlock modal (manual USDT transfer, contact email) -->
+  <!-- PRO one-time unlock modal (USDT TRC20 / BEP20 / Arbitrum One, automatic on-chain verification) -->
   <div class="modal-backdrop" id="pro-modal" hidden role="dialog" aria-modal="true" aria-labelledby="pro-modal-title">
     <div class="modal-card">
       <button type="button" class="modal-close" id="btn-close-modal" aria-label="Close modal">×</button>
       <div class="pro-modal-badge">PRO · ONE-TIME UNLOCK</div>
-      <h2 id="pro-modal-title">Export All Rows (One-Time Unlock)</h2>
+      <h2 id="pro-modal-title">Export All Rows (9 USDT, One-Time)</h2>
+      <p class="pro-placeholder-note">Free export covers the first 100 clean rows. Pro removes the limit for this account, permanently.</p>
 
-      <div class="pro-feature-box">
-        <div class="pro-pay-row">
-          <span class="pro-pay-label">Price</span>
-          <span class="pro-pay-value"><strong>5 USDT (One-Time Unlock)</strong></span>
+      <div id="pro-signin-box" hidden>
+        <p>Sign in first so the payment can be linked to your account. Pro is unlocked for the account you sign in with.</p>
+        <div class="modal-actions">
+          <button type="button" class="btn btn-primary" id="btn-pro-signin">Sign In with Email Code</button>
         </div>
-        <div class="pro-pay-row">
-          <span class="pro-pay-label">Token</span>
-          <span class="pro-pay-value">USDT</span>
-        </div>
-        <div class="pro-pay-row">
-          <span class="pro-pay-label">Network</span>
-          <span class="pro-pay-value">Arbitrum One (send on this network only)</span>
-        </div>
-        <div class="pro-pay-address-block">
-          <span class="pro-pay-label">Deposit Address</span>
-          <div class="pro-email-row">
-            <code class="pro-address-code" id="pro-address">0x488935465b40f14EEfD97FD33E0931EdA8b8E822</code>
-            <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-address">Copy Address</button>
+      </div>
+
+      <div id="pro-pay-box">
+        <div class="pro-feature-box">
+          <div class="pro-pay-row">
+            <span class="pro-pay-label">Price</span>
+            <span class="pro-pay-value"><strong>9 USDT (One-Time Unlock)</strong></span>
           </div>
+          <div class="pro-pay-row">
+            <span class="pro-pay-label">Token</span>
+            <span class="pro-pay-value">USDT</span>
+          </div>
+          <div class="pro-pay-row">
+            <span class="pro-pay-label">Network</span>
+            <span class="pro-pay-value"><strong id="pro-network-label">TRC20 (TRON)</strong></span>
+          </div>
+          <div class="pay-network-row" role="group" aria-label="Choose payment network">
+            <button type="button" class="btn btn-secondary btn-sm pay-network-btn" data-pay-network="trc20" aria-pressed="true">TRC20</button>
+            <button type="button" class="btn btn-secondary btn-sm pay-network-btn" data-pay-network="bep20" aria-pressed="false">BEP20</button>
+            <button type="button" class="btn btn-secondary btn-sm pay-network-btn" data-pay-network="arbitrum" aria-pressed="false">Arbitrum One</button>
+          </div>
+          <div class="pro-pay-address-block">
+            <span class="pro-pay-label">Deposit Address (<span id="pro-address-hint">Address starts with "T"</span>)</span>
+            <div class="pro-email-row">
+              <code class="pro-address-code" id="pro-address">TQyMHg5GEJBBVKj2fpXN6KfeMF3Jzz9sDp</code>
+              <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-address">Copy Address</button>
+            </div>
+          </div>
+          <p class="pro-placeholder-note" id="pro-order-info"></p>
+        </div>
+
+        <div class="pro-pay-warning" role="alert">
+          <strong>Send USDT on the selected network only.</strong>
+          Sending on the wrong network (including ERC20 / Ethereum mainnet) cannot be recovered and will not be refunded.
+          Make sure the amount that <em>arrives</em> is at least 9 USDT — exchange withdrawal fees are charged on top, so withdraw more if your exchange deducts the fee from the amount.
+        </div>
+
+        <div class="pro-verify-box">
+          <label class="pro-pay-label" for="pro-txhash-input">After paying, paste your TxHash:</label>
+          <div class="pro-txhash-row">
+            <input type="text" id="pro-txhash-input" class="pro-txhash-input" placeholder="Transaction hash (TxID)" autocomplete="off" spellcheck="false" />
+            <button type="button" class="btn btn-primary" id="btn-verify-payment">I Paid — Verify &amp; Unlock</button>
+          </div>
+          <div class="pro-pay-status" id="pro-pay-status" role="status" aria-live="polite" hidden></div>
         </div>
       </div>
 
       <div class="pro-contact-box">
-        <div class="pro-contact-label">Contact email:</div>
+        <div class="pro-contact-label">Payment problem? Contact email:</div>
         <div class="pro-email-row">
           <code id="pro-email">csvtoollab@proton.me</code>
           <button type="button" class="btn btn-secondary btn-sm" id="btn-copy-email">Copy Email</button>
         </div>
-        <p class="pro-placeholder-note">After sending, email your TxHash to csvtoollab@proton.me to receive your full-export version. Digital tool purchases are final.</p>
+        <p class="pro-placeholder-note">If automatic verification fails, email your TxHash, the network you used, and the email address you sign in with. Digital tool purchases are final; duplicate payments can be refunded after verification, minus transfer fees.</p>
       </div>
 
       <div class="modal-actions">
@@ -301,9 +399,49 @@
     </div>
   </div>
 
+  <!-- Email OTP sign-in modal (Supabase Auth, isolated from CSV logic) -->
+  <div class="modal-backdrop" id="auth-modal" hidden role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
+    <div class="modal-card auth-modal-card">
+      <button type="button" class="modal-close" id="btn-auth-close" aria-label="Close sign-in modal">×</button>
+      <div class="auth-modal-badge">EMAIL OTP</div>
+      <h2 id="auth-modal-title">Sign In with Email Code</h2>
+      <p class="auth-modal-lead">Enter your email to receive an 8-digit verification code. Your CSV files remain strictly in your browser.</p>
+
+      <div class="auth-status" id="auth-status" role="status" aria-live="polite" hidden></div>
+
+      <div id="auth-step-email">
+        <form id="auth-form-email" class="auth-form" novalidate>
+          <label class="auth-label" for="auth-input-email">Email Address</label>
+          <input type="email" id="auth-input-email" class="auth-input" placeholder="you@example.com" autocomplete="email" required />
+          <div class="modal-actions">
+            <button type="submit" class="btn btn-primary" id="btn-auth-send">Send Code</button>
+          </div>
+        </form>
+      </div>
+
+      <div id="auth-step-code" hidden>
+        <p class="auth-sent-hint">Code sent to <strong id="auth-sent-to"></strong></p>
+        <form id="auth-form-code" class="auth-form" novalidate>
+          <label class="auth-label" for="auth-input-code">8-Digit Verification Code</label>
+          <input type="text" id="auth-input-code" class="auth-input auth-code-input" placeholder="12345678" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required />
+          <div class="auth-secondary-actions">
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-auth-resend">Resend Code</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-auth-change-email">Change Email</button>
+          </div>
+          <div class="modal-actions">
+            <button type="submit" class="btn btn-primary" id="btn-auth-verify">Verify &amp; Sign In</button>
+          </div>
+        </form>
+      </div>
+    </div>
+  </div>
+
   <!-- Toast notification -->
   <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
   <script src="app.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="supabase-config.js"></script>
+  <script src="auth.js"></script>
 </body>
 </html>

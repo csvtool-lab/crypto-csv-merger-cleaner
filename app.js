@@ -1,7 +1,91 @@
 (() => {
   'use strict';
 
-  const FREE_EXPORT_LIMIT = 50;
+  const FREE_EXPORT_LIMIT = 100;
+  const GAP_THRESHOLD_DAYS = 90; // 同一文件相邻记录间隔超过此天数，提示疑似时间缺口
+
+  /* -------------------------------------------------------------------------- */
+  /*  Pro 付款（USDT 三网络自动核销）—— 纯逻辑部分，可在 Node 下单测              */
+  /* -------------------------------------------------------------------------- */
+
+  const PRO_PRICE_USDT = 9;
+  const PAYMENT_NETWORKS = {
+    trc20: {
+      id: 'trc20',
+      label: 'TRC20 (TRON)',
+      address: 'TQyMHg5GEJBBVKj2fpXN6KfeMF3Jzz9sDp',
+      addressHint: 'Address starts with "T"',
+      txHashPattern: /^[0-9a-fA-F]{64}$/
+    },
+    bep20: {
+      id: 'bep20',
+      label: 'BEP20 (BNB Chain)',
+      address: '0x488935465b40f14EEfD97FD33E0931EdA8b8E822',
+      addressHint: 'Address starts with "0x"',
+      txHashPattern: /^0x[0-9a-fA-F]{64}$/
+    },
+    arbitrum: {
+      id: 'arbitrum',
+      label: 'Arbitrum One',
+      address: '0x488935465b40f14EEfD97FD33E0931EdA8b8E822',
+      addressHint: 'Address starts with "0x"',
+      txHashPattern: /^0x[0-9a-fA-F]{64}$/
+    }
+  };
+  const DEFAULT_PAYMENT_NETWORK = 'trc20';
+
+  function isValidPaymentNetwork(network) {
+    return Object.prototype.hasOwnProperty.call(PAYMENT_NETWORKS, network);
+  }
+
+  // 返回 { ok, normalized, error }；normalized 为去空格、EVM 补 0x 前缀并转小写后的 TxHash
+  function validateTxHash(network, raw) {
+    if (!isValidPaymentNetwork(network)) {
+      return { ok: false, normalized: '', error: 'unknown_network' };
+    }
+    let hash = String(raw || '').trim().replace(/\s+/g, '');
+    if (!hash) return { ok: false, normalized: '', error: 'empty' };
+    if (network !== 'trc20') {
+      if (/^0x/i.test(hash)) hash = '0x' + hash.slice(2);
+      else if (/^[0-9a-fA-F]{64}$/.test(hash)) hash = '0x' + hash;
+    }
+    if (!PAYMENT_NETWORKS[network].txHashPattern.test(hash)) {
+      return { ok: false, normalized: '', error: 'bad_format' };
+    }
+    return { ok: true, normalized: hash.toLowerCase(), error: '' };
+  }
+
+  // 网络切换状态机：切换网络会清空已建订单（订单绑定网络），TxHash 输入保留但需按新网络重新校验
+  function paymentStateReducer(state, action) {
+    switch (action.type) {
+      case 'select_network':
+        if (!isValidPaymentNetwork(action.network) || action.network === state.network) return state;
+        return { ...state, network: action.network, order: null, status: 'idle', message: '' };
+      case 'order_created':
+        return { ...state, order: action.order, status: 'awaiting_payment', message: '' };
+      case 'verify_started':
+        return { ...state, status: 'verifying', message: '' };
+      case 'verify_result':
+        return { ...state, status: action.status, message: action.message || '' };
+      case 'reset':
+        return { network: DEFAULT_PAYMENT_NETWORK, order: null, status: 'idle', message: '' };
+      default:
+        return state;
+    }
+  }
+
+  function paymentAddressFor(network) {
+    return isValidPaymentNetwork(network) ? PAYMENT_NETWORKS[network].address : '';
+  }
+
+  // Node 单测出口：浏览器里 document 存在，不会走到这里
+  if (typeof document === 'undefined' && typeof module !== 'undefined' && module.exports) {
+    module.exports = {
+      FREE_EXPORT_LIMIT, PRO_PRICE_USDT, PAYMENT_NETWORKS, DEFAULT_PAYMENT_NETWORK,
+      isValidPaymentNetwork, validateTxHash, paymentStateReducer, paymentAddressFor
+    };
+    return;
+  }
 
   // Field definitions and common exchange header aliases (matched in priority order)
   const FIELD_SPECS = [
@@ -68,6 +152,9 @@
     duplicateRows: [],  // 被剔除的重复行
     summary: [],        // 按币种汇总
     crossFeeCount: 0,
+    anomalies: [],      // 异常行 [{ record, reasons }]
+    timeGaps: [],       // 疑似时间缺口 [{ sourceFile, fromMs, toMs, days }]
+    anomaliesExpanded: false,
     timezone: 'UTC',
     sortOrder: 'asc',
     mappingExpanded: true,
@@ -107,12 +194,21 @@
     thTzLabel: document.getElementById('th-tz-label'),
     sortArrow: document.getElementById('sort-arrow'),
     btnExportFree: document.getElementById('btn-export-free'),
+    btnExportKoinly: document.getElementById('btn-export-koinly'),
+    btnExportCoinLedger: document.getElementById('btn-export-coinledger'),
     btnExportPro: document.getElementById('btn-export-pro'),
     dupsPanel: document.getElementById('dups-panel'),
     dupsCountBadge: document.getElementById('dups-count-badge'),
     btnToggleDups: document.getElementById('btn-toggle-dups'),
     dupsTableWrap: document.getElementById('dups-table-wrap'),
     dupsTbody: document.getElementById('dups-tbody'),
+    anomaliesPanel: document.getElementById('anomalies-panel'),
+    anomaliesCountBadge: document.getElementById('anomalies-count-badge'),
+    btnToggleAnomalies: document.getElementById('btn-toggle-anomalies'),
+    btnDownloadAnomalies: document.getElementById('btn-download-anomalies'),
+    anomaliesTableWrap: document.getElementById('anomalies-table-wrap'),
+    anomaliesTbody: document.getElementById('anomalies-tbody'),
+    gapsTbody: document.getElementById('gaps-tbody'),
     proModal: document.getElementById('pro-modal'),
     btnCloseModal: document.getElementById('btn-close-modal'),
     btnModalOk: document.getElementById('btn-modal-ok'),
@@ -120,6 +216,16 @@
     proAddress: document.getElementById('pro-address'),
     btnCopyEmail: document.getElementById('btn-copy-email'),
     proEmail: document.getElementById('pro-email'),
+    proSigninBox: document.getElementById('pro-signin-box'),
+    btnProSignin: document.getElementById('btn-pro-signin'),
+    proPayBox: document.getElementById('pro-pay-box'),
+    proNetworkBtns: Array.from(document.querySelectorAll('[data-pay-network]')),
+    proNetworkLabel: document.getElementById('pro-network-label'),
+    proAddressHint: document.getElementById('pro-address-hint'),
+    proOrderInfo: document.getElementById('pro-order-info'),
+    proTxHashInput: document.getElementById('pro-txhash-input'),
+    btnVerifyPayment: document.getElementById('btn-verify-payment'),
+    proPayStatus: document.getElementById('pro-pay-status'),
     toast: document.getElementById('toast')
   };
 
@@ -437,41 +543,124 @@
   /*  核心合并、清洗、去重与汇总流程                                              */
   /* -------------------------------------------------------------------------- */
 
+
+  // [2026-12-26 修复] 真实格式识别与带币种后缀的金额拆分，如 "0.0100000000BTC"
+  function splitAmountUnit(raw) {
+    const str = String(raw || '').trim();
+    const m = str.match(/^([+-]?[\d,]*\.?\d+(?:[eE][+-]?\d+)?)\s*([A-Za-z][A-Za-z0-9]*)?$/);
+    if (!m) return { num: str, unit: '' };
+    return { num: m[1], unit: (m[2] || '').toUpperCase() };
+  }
+
+  function headerIndex(file, names) {
+    const norm = file.headers.map(normalizeHeader);
+    for (const n of names) {
+      const idx = norm.indexOf(normalizeHeader(n));
+      if (idx !== -1) return idx;
+    }
+    return -1;
+  }
+
+  function detectRealFormat(file) {
+    const set = new Set(file.headers.map(normalizeHeader));
+    if (set.has('pair') && set.has('side') && set.has('executed')) return 'binance-spot';
+    if (set.has('instrument') && set.has('trade_type') && set.has('unit')) return 'okx-trading';
+    if (set.has('utc_time') && set.has('operation') && set.has('coin') && set.has('change')) return 'binance-bill';
+    return 'generic';
+  }
+
   function processAllFiles() {
-    const seenKeys = new Map();
     const validRows = [];
     const duplicateRows = [];
     let rawRowCount = 0;
     let crossFeeCount = 0;
 
+    // 第一遍：逐文件把行标准化成 record（暂不去重）
+    const perFileRecords = [];
     for (const file of state.files) {
       const m = file.mapping;
+      const format = detectRealFormat(file);
+      const records = [];
       for (let rowIdx = 0; rowIdx < file.rows.length; rowIdx++) {
         rawRowCount++;
         const row = file.rows[rowIdx];
+        const cell = idx => (idx >= 0 ? (row[idx] ?? '').trim() : '');
 
-        const rawTime = m.time >= 0 ? (row[m.time] ?? '').trim() : '';
-        const rawType = m.type >= 0 ? (row[m.type] ?? '').trim() : '';
-        const rawCoin = m.coin >= 0 ? (row[m.coin] ?? '').trim().toUpperCase() : '';
-        const rawAmount = m.amount >= 0 ? (row[m.amount] ?? '').trim() : '';
-        const rawFee = m.fee >= 0 ? (row[m.fee] ?? '').trim() : '';
-        const rawFeeCoin = m.feeCoin >= 0 ? (row[m.feeCoin] ?? '').trim().toUpperCase() : '';
-        const rawTxHash = m.txHash >= 0 ? (row[m.txHash] ?? '').trim() : '';
+        let rawTime = cell(m.time);
+        let rawType = cell(m.type);
+        let rawCoin = cell(m.coin).toUpperCase();
+        let rawAmount = cell(m.amount);
+        let rawFee = cell(m.fee);
+        let rawFeeCoin = cell(m.feeCoin).toUpperCase();
+        let rawTxHash = cell(m.txHash);
+        // [2026-12-27 税务模板] Binance 现货计价币腿，仅供税务导出配对，不参与清洗导出/统计/去重
+        let quoteCoin = '';
+        let quoteAmountPlain = '';
+
+        if (format === 'binance-spot') {
+          // Date(UTC),Pair,Side,Price,Executed,Amount,Fee
+          // Executed="0.01BTC" 是基础币数量，Amount="650USDT" 是计价币金额，Fee 带币种后缀
+          const executed = splitAmountUnit(cell(headerIndex(file, ['executed'])));
+          const quoteParts = splitAmountUnit(cell(headerIndex(file, ['amount'])));
+          const feeParts = splitAmountUnit(cell(headerIndex(file, ['fee'])));
+          quoteCoin = quoteParts.unit;
+          const quoteDec = absDecimal(parseDecimal(quoteParts.num));
+          quoteAmountPlain = quoteDec.valid ? decimalToPlain(quoteDec) : '';
+          rawTime = cell(headerIndex(file, ['date(utc)', 'date', 'time']));
+          rawType = cell(headerIndex(file, ['side']));
+          rawCoin = executed.unit;
+          const sign = rawType.toUpperCase() === 'SELL' ? '-' : '';
+          rawAmount = sign + executed.num.replace(/^-/, '');
+          rawFee = feeParts.num;
+          rawFeeCoin = feeParts.unit;
+          rawTxHash = '';
+        } else if (format === 'okx-trading') {
+          // id,Order id,Time,Trade Type,Instrument,Type,Amount,Unit,PL,Fee,Position Change,...
+          // 两条腿共享 Order id，它不是 TxHash；币种在第一个 Unit 列，金额符号看 Position Change
+          rawTime = cell(headerIndex(file, ['time']));
+          rawType = cell(headerIndex(file, ['type']));
+          rawCoin = cell(headerIndex(file, ['unit'])).toUpperCase();
+          const posChange = cell(headerIndex(file, ['position_change']));
+          rawAmount = posChange !== '' ? posChange : cell(headerIndex(file, ['amount']));
+          rawFee = cell(headerIndex(file, ['fee']));
+          rawFeeCoin = rawCoin;
+          rawTxHash = '';
+        } else if (format === 'binance-bill') {
+          // User_ID,UTC_Time,Account,Operation,Coin,Change,Remark
+          // 无 Fee/TxHash 列；手续费是独立的 Operation=Fee 行
+          if (/fee/i.test(rawType)) {
+            rawFee = rawAmount;
+            rawFeeCoin = rawCoin;
+          }
+          rawTxHash = '';
+        } else {
+          // 通用格式：金额/手续费可能带币种后缀，拆出来补币种
+          const amtParts = splitAmountUnit(rawAmount);
+          if (amtParts.unit) { rawAmount = amtParts.num; if (!rawCoin) rawCoin = amtParts.unit; }
+          const feeParts = splitAmountUnit(rawFee);
+          if (feeParts.unit) { rawFee = feeParts.num; if (!rawFeeCoin) rawFeeCoin = feeParts.unit; }
+        }
 
         const timeObj = parseTimestamp(rawTime);
         const amountDec = parseDecimal(rawAmount);
         const feeDec = absDecimal(parseDecimal(rawFee));
         const hasFee = feeDec.valid && feeDec.scaled > 0n;
-        const effectiveFeeCoin = hasFee ? (rawFeeCoin || rawCoin) : (rawFeeCoin || '');
+        const effectiveFeeCoin = hasFee ? (rawFeeCoin || rawCoin) : '';
         const isCrossFee = hasFee && rawCoin !== '' && effectiveFeeCoin !== rawCoin;
 
-        // 去重键：TxHash + UTC时间(YYYY-MM-DD HH:MM:SS) + 币种 + 数量
-        const normTx = rawTxHash.toLowerCase();
-        const normTimeKey = timeObj.valid ? timeObj.utcStr : rawTime;
-        const normAmtKey = amountDec.valid ? decimalToPlain(amountDec) : rawAmount;
-        const dedupKey = `${normTx}|${normTimeKey}|${rawCoin}|${normAmtKey}`;
+        // [修复] 去重键含类型/手续费/毫秒；同一文件内的相同行不在此判定，见多重集逻辑
+        const dedupKey = [
+          format, // 只在同一种格式（同一来源的重叠导出）之间去重，跨交易所相同记录是两笔
+          rawTxHash.toLowerCase(),
+          timeObj.valid ? String(timeObj.epochMs) : rawTime,
+          rawType.toLowerCase(),
+          rawCoin,
+          amountDec.valid ? decimalToPlain(amountDec) : rawAmount,
+          hasFee ? decimalToPlain(feeDec) : '0',
+          effectiveFeeCoin
+        ].join('|');
 
-        const record = {
+        records.push({
           timeValid: timeObj.valid,
           epochMs: timeObj.epochMs,
           utcTime: timeObj.valid ? timeObj.utcStr : (rawTime || '—'),
@@ -486,21 +675,42 @@
           feeCoin: effectiveFeeCoin,
           isCrossFee,
           txHash: rawTxHash,
+          quoteCoin,
+          quoteAmountPlain,
           sourceFile: file.name,
-          sourceRow: rowIdx + 2, // 含表头行号，方便溯源
+          sourceRow: rowIdx + 2,
           dedupKey
-        };
+        });
+      }
+      perFileRecords.push(records);
+    }
 
-        if (seenKeys.has(dedupKey)) {
-          const original = seenKeys.get(dedupKey);
+    // [修复] 多重集去重：某个键保留次数 = 它在单个文件里出现的最大次数。
+    // 同一文件内同秒同量两笔真实成交都保留；重叠导入的同一段记录只算一次。
+    const allowedCount = new Map();
+    for (const records of perFileRecords) {
+      const counts = new Map();
+      for (const r of records) counts.set(r.dedupKey, (counts.get(r.dedupKey) || 0) + 1);
+      for (const [key, count] of counts) {
+        allowedCount.set(key, Math.max(allowedCount.get(key) || 0, count));
+      }
+    }
+    const emittedCount = new Map();
+    const firstEmitted = new Map();
+    for (const records of perFileRecords) {
+      for (const record of records) {
+        const emitted = emittedCount.get(record.dedupKey) || 0;
+        if (emitted < (allowedCount.get(record.dedupKey) || 0)) {
+          emittedCount.set(record.dedupKey, emitted + 1);
+          if (!firstEmitted.has(record.dedupKey)) firstEmitted.set(record.dedupKey, record);
+          validRows.push(record);
+          if (record.isCrossFee) crossFeeCount++;
+        } else {
+          const original = firstEmitted.get(record.dedupKey);
           duplicateRows.push({
             record,
-            originalRef: `${original.sourceFile} #${original.sourceRow}`
+            originalRef: original ? `${original.sourceFile} #${original.sourceRow}` : ''
           });
-        } else {
-          seenKeys.set(dedupKey, record);
-          validRows.push(record);
-          if (isCrossFee) crossFeeCount++;
         }
       }
     }
@@ -561,6 +771,8 @@
     state.duplicateRows = duplicateRows;
     state.summary = summary;
     state.crossFeeCount = crossFeeCount;
+    state.anomalies = computeAnomalies(validRows);
+    state.timeGaps = computeTimeGaps(validRows);
 
     renderAll();
   }
@@ -598,8 +810,8 @@
     el.statCoins.textContent = state.summary.length.toLocaleString();
     el.statCrossFee.textContent = `${state.crossFeeCount} cross-currency fee${state.crossFeeCount === 1 ? '' : 's'}`;
 
-    el.btnExportFree.textContent = state.validRows.length > FREE_EXPORT_LIMIT
-      ? 'Export First 50 Rows (Free)'
+    el.btnExportFree.textContent = state.validRows.filter(r => !isExportAnomalyRow(r)).length > FREE_EXPORT_LIMIT
+      ? `Export First ${FREE_EXPORT_LIMIT} Rows (Free)`
       : 'Export CSV (UTF-8 BOM)';
 
     const hasFiles = state.files.length > 0;
@@ -724,9 +936,12 @@
 
     el.filterCount.textContent = `Showing ${filtered.length} / ${state.validRows.length} rows`;
 
-    const freeNote = state.validRows.length > FREE_EXPORT_LIMIT
-      ? `Free export saves the first ${FREE_EXPORT_LIMIT} rows out of ${state.validRows.length}.`
-      : `All ${state.validRows.length} rows fit within the 50-row free export.`;
+    const cleanCount = state.validRows.filter(r => !isExportAnomalyRow(r)).length;
+    const excludedCount = state.validRows.length - cleanCount;
+    const freeNote = (cleanCount > FREE_EXPORT_LIMIT
+      ? `Free export saves the first ${FREE_EXPORT_LIMIT} rows out of ${cleanCount} clean rows.`
+      : `All ${cleanCount} clean rows fit within the ${FREE_EXPORT_LIMIT}-row free export.`)
+      + (excludedCount > 0 ? ` ${excludedCount} anomaly row${excludedCount === 1 ? '' : 's'} excluded from export (see Anomalies panel).` : '');
     el.detailSubtitle.textContent = `Sorted by standardized timestamp (${state.sortOrder === 'asc' ? 'oldest first' : 'newest first'}). ${freeNote}`;
 
     if (filtered.length === 0) {
@@ -798,12 +1013,141 @@
     `).join('');
   }
 
+
+  /* -------------------------------------------------------------------------- */
+  /*  [2026-12-27] 异常与缺口报告：异常行单独展示并从清洗导出中排除，           */
+  /*  时间缺口只作提示（可能是正常无交易），不自动补行、不猜测。                  */
+  /* -------------------------------------------------------------------------- */
+
+  // 面板展示口径：UNKNOWN 币种 / 金额无效 / 时间无效 / 类型为空
+  function anomalyReasons(record) {
+    const reasons = [];
+    if (!record.coin || record.coin === 'UNKNOWN') reasons.push('Unknown coin');
+    if (!record.amountDec || !record.amountDec.valid) reasons.push('Invalid amount');
+    if (!record.timeValid) reasons.push('Invalid time');
+    if (!record.type || record.type === '—') reasons.push('Missing type');
+    return reasons;
+  }
+
+  // 清洗导出排除口径（类型为空但币种/金额/时间正常的不排除）
+  function isExportAnomalyRow(record) {
+    return !record.coin || record.coin === 'UNKNOWN'
+      || !record.amountDec || !record.amountDec.valid
+      || !record.timeValid;
+  }
+
+  function computeAnomalies(rows) {
+    const result = [];
+    for (const record of rows) {
+      const reasons = anomalyReasons(record);
+      if (reasons.length > 0) result.push({ record, reasons });
+    }
+    return result;
+  }
+
+  function computeTimeGaps(rows) {
+    const byFile = new Map();
+    for (const r of rows) {
+      if (!r.timeValid || !Number.isFinite(r.epochMs)) continue;
+      if (!byFile.has(r.sourceFile)) byFile.set(r.sourceFile, []);
+      byFile.get(r.sourceFile).push(r.epochMs);
+    }
+    const gaps = [];
+    const thresholdMs = GAP_THRESHOLD_DAYS * 24 * 60 * 60 * 1000;
+    for (const [sourceFile, times] of byFile) {
+      times.sort((a, b) => a - b);
+      for (let i = 1; i < times.length; i++) {
+        const diff = times[i] - times[i - 1];
+        if (diff > thresholdMs) {
+          gaps.push({
+            sourceFile,
+            fromMs: times[i - 1],
+            toMs: times[i],
+            days: Math.floor(diff / (24 * 60 * 60 * 1000))
+          });
+        }
+      }
+    }
+    return gaps.sort((a, b) => a.fromMs - b.fromMs);
+  }
+
+  // 清洗导出选行：先排除异常行，再按免费上限截断
+  function selectExportRows(rows, limit) {
+    const clean = rows.filter(r => !isExportAnomalyRow(r));
+    return {
+      rows: limit ? clean.slice(0, limit) : clean,
+      excluded: rows.length - clean.length
+    };
+  }
+
+  function renderAnomalies() {
+    if (!el.anomaliesPanel) return;
+    const total = state.anomalies.length + state.timeGaps.length;
+    if (total === 0) {
+      el.anomaliesPanel.hidden = true;
+      return;
+    }
+    el.anomaliesPanel.hidden = false;
+    el.anomaliesCountBadge.textContent = String(total);
+    el.anomaliesTableWrap.hidden = !state.anomaliesExpanded;
+    el.btnToggleAnomalies.textContent = state.anomaliesExpanded ? 'Hide List' : 'Show List';
+    if (!state.anomaliesExpanded) return;
+
+    el.anomaliesTbody.innerHTML = state.anomalies.length === 0
+      ? '<tr><td colspan="6" style="text-align:center;color:#64748b;padding:16px;">No anomaly rows.</td></tr>'
+      : state.anomalies.map(({ record, reasons }) => `
+      <tr>
+        <td><span class="source-tag">${escapeHtml(record.sourceFile)}</span></td>
+        <td class="num">${record.sourceRow}</td>
+        <td>${escapeHtml(reasons.join('; '))}</td>
+        <td>${escapeHtml(record.type === '—' ? '' : record.type)}</td>
+        <td><span class="coin-pill">${escapeHtml(record.coin)}</span></td>
+        <td class="num">${escapeHtml(record.amountPlain || '')}</td>
+      </tr>
+    `).join('');
+
+    el.gapsTbody.innerHTML = state.timeGaps.length === 0
+      ? '<tr><td colspan="4" style="text-align:center;color:#64748b;padding:16px;">No gaps over ' + GAP_THRESHOLD_DAYS + ' days.</td></tr>'
+      : state.timeGaps.map(g => `
+      <tr>
+        <td><span class="source-tag">${escapeHtml(g.sourceFile)}</span></td>
+        <td class="mono">${escapeHtml(formatUtcMs(g.fromMs, 0))} UTC</td>
+        <td class="mono">${escapeHtml(formatUtcMs(g.toMs, 0))} UTC</td>
+        <td class="num">${g.days}</td>
+      </tr>
+    `).join('');
+  }
+
+  function downloadAnomaliesCsv() {
+    const total = state.anomalies.length + state.timeGaps.length;
+    if (total === 0) {
+      showToast('No anomalies or gaps to download');
+      return;
+    }
+    const header = ['Kind', 'Source_File', 'Source_Row', 'Reason', 'Type', 'Coin', 'Amount', 'Gap_From_UTC', 'Gap_To_UTC', 'Gap_Days'];
+    const lines = [header.map(escapeCsvCell).join(',')];
+    for (const { record, reasons } of state.anomalies) {
+      lines.push(['anomaly', record.sourceFile, record.sourceRow, reasons.join('; '),
+        record.type === '—' ? '' : record.type, record.coin, record.amountPlain || '', '', '', '']
+        .map(escapeCsvCell).join(','));
+    }
+    for (const g of state.timeGaps) {
+      lines.push(['possible_gap', g.sourceFile, '', `No records for ${g.days} days (over ${GAP_THRESHOLD_DAYS}-day threshold; may be normal inactivity)`,
+        '', '', '', formatUtcMs(g.fromMs, 0), formatUtcMs(g.toMs, 0), g.days]
+        .map(escapeCsvCell).join(','));
+    }
+    const stamp = formatUtcMs(Date.now(), 8).slice(0, 10).replace(/-/g, '');
+    downloadCsvText(lines, `anomalies_report_${total}_${stamp}.csv`);
+    showToast(`Downloaded anomalies report (${state.anomalies.length} anomaly rows, ${state.timeGaps.length} possible gaps)`);
+  }
+
   function renderAll() {
     renderStats();
     renderFileCards();
     renderSummary();
     renderDetailTable();
     renderDuplicates();
+    renderAnomalies();
   }
 
   /* -------------------------------------------------------------------------- */
@@ -812,9 +1156,14 @@
 
   function escapeCsvCell(value) {
     let str = String(value ?? '');
-    // 基础 CSV 公式注入防护（保留合法正负数）
-    const isNumber = /^[+-]?\d+(?:\.\d+)?$/.test(str);
-    if (!isNumber && /^[=@\t\r]/.test(str)) {
+    // CSV formula injection guard: preserve plain signed numbers (decimals & scientific notation),
+    // neutralize non-numeric values starting with =, +, -, @, Tab, CR, LF, or leading whitespace before =, +, -, @.
+    const isPlainNumber = /^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(str);
+    const isDangerousFormula = !isPlainNumber && (
+      /^[=+\-@\t\r\n]/.test(str) ||
+      /^[\s\u00a0]+[=+\-@]/.test(str)
+    );
+    if (isDangerousFormula) {
       str = `'${str}`;
     }
     if (/[",\r\n]/.test(str)) {
@@ -823,17 +1172,19 @@
     return str;
   }
 
-  function exportFreeCsv() {
-    if (state.validRows.length === 0) {
-      showToast('No valid rows to export');
+  function downloadCsvRows(allRows, filenamePrefix, limit) {
+    const { rows, excluded } = selectExportRows(allRows, limit);
+    if (rows.length === 0) {
+      showToast(excluded > 0
+        ? `No valid rows to export; ${excluded} anomaly row${excluded === 1 ? '' : 's'} excluded`
+        : 'No valid rows to export');
       return;
     }
 
-    const slice = state.validRows.slice(0, FREE_EXPORT_LIMIT);
     const header = ['Time', 'Timezone', 'Type', 'Coin', 'Amount', 'Fee', 'Fee_Coin', 'TxHash', 'Source_File'];
     const lines = [header.map(escapeCsvCell).join(',')];
 
-    for (const r of slice) {
+    for (const r of rows) {
       lines.push([
         getDisplayTime(r),
         state.timezone,
@@ -854,13 +1205,306 @@
     const a = document.createElement('a');
     const stamp = formatUtcMs(Date.now(), 8).slice(0, 10).replace(/-/g, '');
     a.href = url;
-    a.download = `cleaned_ledger_top${slice.length}_${stamp}.csv`;
+    a.download = `${filenamePrefix}${rows.length}_${stamp}.csv`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
     URL.revokeObjectURL(url);
 
-    showToast(`Exported ${slice.length} row${slice.length === 1 ? '' : 's'} (UTF-8 BOM, Excel-ready)`);
+    showToast(`Exported ${rows.length} row${rows.length === 1 ? '' : 's'} (UTF-8 BOM, Excel-ready)`
+      + (excluded > 0 ? `; excluded ${excluded} anomaly row${excluded === 1 ? '' : 's'}` : ''));
+  }
+
+  /* -------------------------------------------------------------------------- */
+  /*  [2026-12-27] 税务模板导出：Koinly Universal / CoinLedger Universal        */
+  /*  把账本腿配成交易；配不上/异常行不进税务文件，进异常清单，不猜测分类。        */
+  /* -------------------------------------------------------------------------- */
+
+  function taxAbsPlain(record) {
+    const dec = record.amountDec && record.amountDec.valid
+      ? absDecimal(record.amountDec)
+      : absDecimal(parseDecimal(record.amountPlain));
+    return dec.valid ? decimalToPlain(dec) : '';
+  }
+
+  function taxSign(record) {
+    const dec = record.amountDec && record.amountDec.valid
+      ? record.amountDec
+      : parseDecimal(record.amountPlain);
+    if (!dec.valid || dec.scaled === 0n) return 0;
+    return dec.scaled > 0n ? 1 : -1;
+  }
+
+  function taxCombineFees(legs, anomalies) {
+    const feeLegs = legs.filter(r => r.hasFee && r.feeCoin);
+    if (feeLegs.length === 0) return { feeAmount: '', feeCoin: '' };
+    const first = feeLegs[0];
+    if (feeLegs.length === 1) return { feeAmount: first.feePlain, feeCoin: first.feeCoin };
+    if (feeLegs.every(r => r.feeCoin === first.feeCoin)) {
+      let total = { scaled: 0n, scale: 0, valid: true };
+      for (const r of feeLegs) total = addDecimal(total, absDecimal(parseDecimal(r.feePlain)));
+      return { feeAmount: decimalToPlain(total), feeCoin: first.feeCoin };
+    }
+    // 两腿手续费币种不同：模板只能填一笔，取第一笔，其余记入异常清单注明
+    for (const extra of feeLegs.slice(1)) {
+      anomalies.push({
+        sourceFile: extra.sourceFile,
+        sourceRow: extra.sourceRow,
+        reason: `fee currency mismatch: kept first fee ${first.feePlain} ${first.feeCoin}, dropped fee ${extra.feePlain} ${extra.feeCoin}`,
+        type: extra.type,
+        coin: extra.coin,
+        amount: extra.amountPlain
+      });
+    }
+    return { feeAmount: first.feePlain, feeCoin: first.feeCoin };
+  }
+
+  function buildTaxTransactions(rows) {
+    const transactions = [];
+    const anomalies = [];
+    const tradeLegs = []; // 待配对的交易腿（无 quote 信息）
+
+    const pushAnomaly = (r, reason) => anomalies.push({
+      sourceFile: r.sourceFile,
+      sourceRow: r.sourceRow,
+      reason,
+      type: r.type,
+      coin: r.coin,
+      amount: r.amountPlain
+    });
+
+    const pushTx = (legs, fields) => {
+      const fee = taxCombineFees(legs, anomalies);
+      const types = [...new Set(legs.map(r => r.type).filter(t => t && t !== '—'))];
+      transactions.push({
+        epochMs: legs[0].epochMs,
+        dateUtc: formatUtcMs(legs[0].epochMs, 0),
+        sentAmount: '', sentCoin: '',
+        receivedAmount: '', receivedCoin: '',
+        feeAmount: fee.feeAmount, feeCoin: fee.feeCoin,
+        label: '',
+        coinLedgerType: 'Trade',
+        description: `${legs[0].sourceFile} ${types.join('/')}`.trim(),
+        txHash: (legs.find(r => r.txHash) || {}).txHash || '',
+        sourceFile: legs[0].sourceFile,
+        ...fields
+      });
+    };
+
+    for (const r of rows) {
+      const type = String(r.type || '');
+      const sign = taxSign(r);
+
+      if (!r.timeValid) { pushAnomaly(r, 'invalid time'); continue; }
+      if (!r.coin || r.coin === 'UNKNOWN') { pushAnomaly(r, 'unknown coin'); continue; }
+      if (sign === 0) { pushAnomaly(r, 'invalid or zero amount'); continue; }
+
+      // Binance 账单独立 Fee 行：手续费已在汇总里，不单独成交易
+      if (/fee/i.test(type) && !/buy|sell|deposit|withdraw/i.test(type)) {
+        pushAnomaly(r, 'fee-only row');
+        continue;
+      }
+
+      const isIncome = /staking|yield|reward|airdrop|interest|income|earn|dividend/i.test(type);
+      if (isIncome) {
+        if (sign < 0) { pushAnomaly(r, 'income type with negative amount'); continue; }
+        const isAirdrop = /airdrop/i.test(type);
+        const isStaking = /staking|yield/i.test(type);
+        pushTx([r], {
+          receivedAmount: taxAbsPlain(r), receivedCoin: r.coin,
+          label: isAirdrop ? 'airdrop' : (/interest/i.test(type) ? 'interest' : 'reward'),
+          coinLedgerType: isAirdrop ? 'Airdrop' : (isStaking ? 'Staking' : 'Income')
+        });
+        continue;
+      }
+
+      const isTrade = /\bbuy\b|\bsell\b|trade|swap|convert|exchange/i.test(type);
+      if (isTrade) {
+        // Binance 现货单腿：用 quoteCoin/quoteAmountPlain 补计价币腿
+        if (r.quoteCoin && r.quoteAmountPlain && r.quoteCoin !== r.coin) {
+          const isBuy = /buy/i.test(type) || sign > 0;
+          pushTx([r], isBuy
+            ? { sentAmount: r.quoteAmountPlain, sentCoin: r.quoteCoin, receivedAmount: taxAbsPlain(r), receivedCoin: r.coin }
+            : { sentAmount: taxAbsPlain(r), sentCoin: r.coin, receivedAmount: r.quoteAmountPlain, receivedCoin: r.quoteCoin });
+        } else {
+          tradeLegs.push(r);
+        }
+        continue;
+      }
+
+      // 非交易类：Deposit/Transfer in/正数 -> Received；Withdrawal/负数 -> Sent
+      if (sign > 0) {
+        pushTx([r], {
+          receivedAmount: taxAbsPlain(r), receivedCoin: r.coin,
+          coinLedgerType: 'Deposit'
+        });
+      } else {
+        pushTx([r], {
+          sentAmount: taxAbsPlain(r), sentCoin: r.coin,
+          coinLedgerType: 'Withdrawal'
+        });
+      }
+    }
+
+    // 交易腿配对：同 sourceFile + 同 epochMs，正腿=Received，负腿=Sent，币种须不同
+    const groups = new Map();
+    for (const r of tradeLegs) {
+      const key = `${r.sourceFile}|${r.epochMs}`;
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(r);
+    }
+    for (const legs of groups.values()) {
+      const positives = legs.filter(r => taxSign(r) > 0);
+      const negatives = legs.filter(r => taxSign(r) < 0);
+      const usedNeg = new Set();
+      const pairedPos = new Set();
+      for (const pos of positives) {
+        const neg = negatives.find(n => !usedNeg.has(n) && n.coin !== pos.coin);
+        if (!neg) continue;
+        usedNeg.add(neg);
+        pairedPos.add(pos);
+        pushTx([pos, neg], {
+          sentAmount: taxAbsPlain(neg), sentCoin: neg.coin,
+          receivedAmount: taxAbsPlain(pos), receivedCoin: pos.coin
+        });
+      }
+      for (const r of legs) {
+        if (!pairedPos.has(r) && !usedNeg.has(r)) pushAnomaly(r, 'unpaired trade leg');
+      }
+    }
+
+    transactions.sort((a, b) => a.epochMs - b.epochMs);
+    return { transactions, anomalies };
+  }
+
+  function taxPlatform(sourceFile) {
+    const name = String(sourceFile || '').toLowerCase();
+    if (name.includes('binance')) return 'Binance';
+    if (name.includes('okx')) return 'OKX';
+    return '';
+  }
+
+  function formatCoinLedgerDate(epochMs) {
+    const d = new Date(epochMs);
+    return `${pad2(d.getUTCMonth() + 1)}/${pad2(d.getUTCDate())}/${d.getUTCFullYear()} ${pad2(d.getUTCHours())}:${pad2(d.getUTCMinutes())}:${pad2(d.getUTCSeconds())}`;
+  }
+
+  function downloadCsvText(lines, filename) {
+    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  }
+
+  function exportTaxCsv(kind) {
+    const rows = state.validRows.slice(0, FREE_EXPORT_LIMIT);
+    if (rows.length === 0) {
+      showToast('No valid rows to export');
+      return;
+    }
+    const { transactions, anomalies } = buildTaxTransactions(rows);
+    const stamp = formatUtcMs(Date.now(), 8).slice(0, 10).replace(/-/g, '');
+
+    if (transactions.length > 0) {
+      let lines;
+      if (kind === 'koinly') {
+        const header = ['Date', 'Sent Amount', 'Sent Currency', 'Received Amount', 'Received Currency', 'Fee Amount', 'Fee Currency', 'Net Worth Amount', 'Net Worth Currency', 'Label', 'Description', 'TxHash'];
+        lines = [header.map(escapeCsvCell).join(',')];
+        for (const t of transactions) {
+          lines.push([
+            t.dateUtc, t.sentAmount, t.sentCoin, t.receivedAmount, t.receivedCoin,
+            t.feeAmount, t.feeCoin, '', '', t.label, t.description, t.txHash
+          ].map(escapeCsvCell).join(','));
+        }
+      } else {
+        const header = ['Date (UTC)', 'Platform (Optional)', 'Asset Sent', 'Amount Sent', 'Asset Received', 'Amount Received', 'Fee Currency (Optional)', 'Fee Amount (Optional)', 'Type', 'Description (Optional)', 'TxHash (Optional)'];
+        lines = [header.map(escapeCsvCell).join(',')];
+        for (const t of transactions) {
+          lines.push([
+            formatCoinLedgerDate(t.epochMs), taxPlatform(t.sourceFile),
+            t.sentCoin, t.sentAmount, t.receivedCoin, t.receivedAmount,
+            t.feeCoin, t.feeAmount, t.coinLedgerType, t.description, t.txHash
+          ].map(escapeCsvCell).join(','));
+        }
+      }
+      downloadCsvText(lines, `${kind}_${transactions.length}_${stamp}.csv`);
+    }
+
+    if (anomalies.length > 0) {
+      const header = ['Source_File', 'Source_Row', 'Reason', 'Type', 'Coin', 'Amount'];
+      const lines = [header.map(escapeCsvCell).join(',')];
+      for (const a of anomalies) {
+        lines.push([a.sourceFile, a.sourceRow, a.reason, a.type, a.coin, a.amount].map(escapeCsvCell).join(','));
+      }
+      downloadCsvText(lines, `anomalies_${anomalies.length}_${stamp}.csv`);
+    }
+
+    const name = kind === 'koinly' ? 'Koinly' : 'CoinLedger';
+    showToast(anomalies.length > 0
+      ? `Exported ${transactions.length} ${name} transaction${transactions.length === 1 ? '' : 's'}; ${anomalies.length} skipped (see anomalies file)`
+      : `Exported ${transactions.length} ${name} transaction${transactions.length === 1 ? '' : 's'}`);
+  }
+
+  function exportFreeCsv() {
+    // 先排除异常行再取前 FREE_EXPORT_LIMIT 行（见 selectExportRows）
+    downloadCsvRows(state.validRows, 'cleaned_ledger_top', FREE_EXPORT_LIMIT);
+  }
+
+  function exportAllCsv() {
+    downloadCsvRows(state.validRows, 'cleaned_ledger_all_');
+  }
+
+  let cachedProActive = false; // 直查 pro_entitlements / 核销成功后的本地缓存
+
+  function updateProExportButton() {
+    const auth = window.csvCleanerAuth;
+    const isProActive = cachedProActive ||
+      Boolean(auth && typeof auth.isPro === 'function' && auth.isPro());
+    const pill = el.btnExportPro.querySelector('.pro-pill');
+    if (pill) {
+      pill.textContent = isProActive ? 'UNLOCKED' : 'PRO';
+    }
+    el.btnExportPro.title = isProActive
+      ? 'Pro active: export all cleaned rows'
+      : 'One-time unlock to export all rows';
+  }
+
+  async function handleProExportClick() {
+    const auth = window.csvCleanerAuth;
+    if (!auth || !auth.isSignedIn()) {
+      openProModal();
+      return;
+    }
+
+    el.btnExportPro.disabled = true;
+    try {
+      // Re-verify live entitlement from Supabase before full export (fail-closed)
+      const activePro = typeof auth.refreshEntitlement === 'function'
+        ? await auth.refreshEntitlement()
+        : (await checkProEntitlementDirect()) ||
+          Boolean(typeof auth.isPro === 'function' && auth.isPro());
+
+      if (activePro) {
+        if (state.validRows.length === 0) {
+          showToast('No valid rows to export');
+          return;
+        }
+        exportAllCsv();
+      } else {
+        openProModal();
+      }
+    } catch (err) {
+      console.warn('[app.js] Failed to verify Pro entitlement:', err);
+      openProModal();
+    } finally {
+      el.btnExportPro.disabled = false;
+      updateProExportButton();
+    }
   }
 
   /* -------------------------------------------------------------------------- */
@@ -914,12 +1558,217 @@
     }, 2800);
   }
 
+  /* -------------------------------------------------------------------------- */
+  /*  Pro 付款弹窗：三网络选择 + 建订单 + TxHash 核销（Supabase Edge Function）   */
+  /* -------------------------------------------------------------------------- */
+
+  let paymentState = paymentStateReducer(null, { type: 'reset' });
+  let paymentCountdownTimer = null;
+  let paymentClient = null; // 懒创建的 supabase client（与 auth.js 同一份配置）
+
+  // auth.js 只暴露 window.csvCleanerAuth（getSession/isSignedIn/openAuthModal），
+  // 不暴露 client；这里用同一份 CSV_CLEANER_SUPABASE_CONFIG + 相同初始化参数建 client，
+  // 会话从同一 localStorage 读取，functions.invoke 会自动带上登录 JWT。
+  function getPaymentClient() {
+    if (paymentClient) return paymentClient;
+    const cfg = window.CSV_CLEANER_SUPABASE_CONFIG || {};
+    const url = String(cfg.url || '').trim();
+    const key = String(cfg.publishableKey || '').trim();
+    if (!url || !key || /^sb_secret_/i.test(key) ||
+        url.includes('YOUR_SUPABASE_URL') || key.includes('YOUR_SUPABASE_PUBLISHABLE_KEY') ||
+        !window.supabase || typeof window.supabase.createClient !== 'function') {
+      return null;
+    }
+    paymentClient = window.supabase.createClient(url, key, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
+    });
+    return paymentClient;
+  }
+
+  // auth.js 未提供 refreshEntitlement 时的兜底：直查现有 pro_entitlements 表
+  // （plan='lifetime' 且 status='active' 才算开通；RLS 只允许读自己行）
+  async function checkProEntitlementDirect() {
+    try {
+      const client = getPaymentClient();
+      if (!client) return false;
+      const { data: sessionData } = await client.auth.getSession();
+      const userId = sessionData && sessionData.session && sessionData.session.user
+        ? sessionData.session.user.id : null;
+      if (!userId) return false;
+      const { data, error } = await client
+        .from('pro_entitlements')
+        .select('id')
+        .eq('user_id', userId)
+        .eq('plan', 'lifetime')
+        .eq('status', 'active')
+        .limit(1)
+        .maybeSingle();
+      if (error) return false;
+      cachedProActive = Boolean(data);
+      return cachedProActive;
+    } catch {
+      return false;
+    }
+  }
+
+  function setPaymentStatus(message, kind) {
+    if (!el.proPayStatus) return;
+    el.proPayStatus.textContent = message || '';
+    el.proPayStatus.hidden = !message;
+    el.proPayStatus.dataset.kind = kind || 'info';
+  }
+
+  function renderPaymentNetwork() {
+    const cfg = PAYMENT_NETWORKS[paymentState.network];
+    el.proNetworkBtns.forEach(btn => {
+      const active = btn.dataset.payNetwork === paymentState.network;
+      btn.classList.toggle('pay-network-active', active);
+      btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+    if (el.proNetworkLabel) el.proNetworkLabel.textContent = cfg.label;
+    if (el.proAddress) el.proAddress.textContent = cfg.address;
+    if (el.proAddressHint) el.proAddressHint.textContent = cfg.addressHint;
+  }
+
+  function renderPaymentOrder() {
+    if (!el.proOrderInfo) return;
+    const order = paymentState.order;
+    clearInterval(paymentCountdownTimer);
+    if (!order) {
+      el.proOrderInfo.textContent = 'Creating your payment order…';
+      return;
+    }
+    const tick = () => {
+      const remainMs = new Date(order.expires_at).getTime() - Date.now();
+      if (remainMs <= 0) {
+        el.proOrderInfo.textContent = `Order ${order.id.slice(0, 8)} expired. Close and reopen this dialog to create a new order.`;
+        clearInterval(paymentCountdownTimer);
+        return;
+      }
+      const mins = Math.floor(remainMs / 60000);
+      const secs = Math.floor((remainMs % 60000) / 1000);
+      el.proOrderInfo.textContent =
+        `Order ${order.id.slice(0, 8)} · Pay exactly ${PRO_PRICE_USDT} USDT · Expires in ${mins}:${String(secs).padStart(2, '0')}`;
+    };
+    tick();
+    paymentCountdownTimer = setInterval(tick, 1000);
+  }
+
+  async function invokePaymentFunction(body) {
+    const client = getPaymentClient();
+    if (!client) throw new Error('supabase_not_configured');
+    const { data, error } = await client.functions.invoke('verify-payment', { body });
+    if (error) {
+      // Edge Function 返回的业务错误在 error.context 里，尽量读出来给用户看
+      let detail = '';
+      try {
+        if (error.context && typeof error.context.json === 'function') {
+          const payload = await (typeof error.context.clone === 'function'
+            ? error.context.clone()
+            : error.context).json();
+          if (payload) {
+            const parts = [];
+            if (payload.error) parts.push(payload.error);
+            if (payload.message && payload.message !== payload.error) parts.push(payload.message);
+            if (Array.isArray(payload.missing) && payload.missing.length) {
+              parts.push(`missing: ${payload.missing.join(', ')}`);
+            } else if (payload.missing) {
+              parts.push(`missing: ${payload.missing}`);
+            }
+            detail = parts.join(': ');
+          }
+        }
+      } catch { /* ignore */ }
+      throw new Error(detail || error.message || 'request_failed');
+    }
+    return data;
+  }
+
+  async function ensurePaymentOrder() {
+    if (paymentState.order) { renderPaymentOrder(); return; }
+    renderPaymentOrder();
+    try {
+      const data = await invokePaymentFunction({ action: 'create_order', network: paymentState.network });
+      if (data && data.status === 'already_pro') {
+        setPaymentStatus('Pro is already active on this account. You can export all rows now.', 'success');
+        updateProExportButton();
+        return;
+      }
+      paymentState = paymentStateReducer(paymentState, { type: 'order_created', order: data.order });
+      renderPaymentOrder();
+    } catch (err) {
+      console.warn('[app.js] create_order failed:', err);
+      if (el.proOrderInfo) el.proOrderInfo.textContent = '';
+      setPaymentStatus(`Could not create a payment order (${err && err.message ? err.message : 'unknown_error'}). Check your connection and reopen this dialog, or contact us by email below.`, 'error');
+    }
+  }
+
   function openProModal() {
     el.proModal.hidden = false;
+    const auth = window.csvCleanerAuth;
+    const signedIn = Boolean(auth && typeof auth.isSignedIn === 'function' && auth.isSignedIn());
+    if (el.proSigninBox) el.proSigninBox.hidden = signedIn;
+    if (el.proPayBox) el.proPayBox.hidden = !signedIn;
+    renderPaymentNetwork();
+    if (signedIn) ensurePaymentOrder();
   }
 
   function closeProModal() {
     el.proModal.hidden = true;
+    clearInterval(paymentCountdownTimer);
+  }
+
+  async function handleVerifyPaymentClick() {
+    const auth = window.csvCleanerAuth;
+    if (!auth || !auth.isSignedIn()) {
+      setPaymentStatus('Please sign in first, then pay and verify.', 'error');
+      return;
+    }
+    const check = validateTxHash(paymentState.network, el.proTxHashInput ? el.proTxHashInput.value : '');
+    if (!check.ok) {
+      setPaymentStatus(paymentState.network === 'trc20'
+        ? 'That does not look like a TRC20 TxHash (64 hex characters, no 0x prefix).'
+        : 'That does not look like a valid TxHash for this network (0x + 64 hex characters).', 'error');
+      return;
+    }
+    if (!paymentState.order) {
+      await ensurePaymentOrder();
+      if (!paymentState.order) return;
+    }
+    paymentState = paymentStateReducer(paymentState, { type: 'verify_started' });
+    el.btnVerifyPayment.disabled = true;
+    setPaymentStatus('Verifying on-chain…', 'info');
+    try {
+      const data = await invokePaymentFunction({
+        action: 'verify',
+        order_id: paymentState.order.id,
+        tx_hash: check.normalized
+      });
+      const status = data && data.status;
+      if (status === 'paid') {
+        paymentState = paymentStateReducer(paymentState, { type: 'verify_result', status: 'paid' });
+        setPaymentStatus('Payment verified. Pro is unlocked for this account — export all rows now.', 'success');
+        cachedProActive = true;
+        if (typeof auth.refreshEntitlement === 'function') await auth.refreshEntitlement();
+        updateProExportButton();
+        updateProExportButton();
+        showToast('Pro unlocked');
+      } else if (status === 'pending') {
+        setPaymentStatus('Transaction found but not confirmed enough yet. Wait about a minute, then click verify again.', 'info');
+      } else if (status === 'underpaid') {
+        setPaymentStatus(`Received ${data.paid_amount_usdt} USDT so far; ${data.remaining_usdt} USDT still needed. Send the difference, then submit the new TxHash.`, 'error');
+      } else {
+        const detail = data && [data.error, data.message].filter(Boolean).join(': ');
+        setPaymentStatus(detail
+          ? `Verification failed (${detail}). Double-check the network and TxHash, or contact us by email below.`
+          : 'Verification failed. Double-check the network and TxHash, or contact us by email below.', 'error');
+      }
+    } catch (err) {
+      console.warn('[app.js] verify-payment failed:', err);
+      setPaymentStatus(`Verification request failed (${err.message}). Wait a moment and try again, or contact us by email below.`, 'error');
+    } finally {
+      el.btnVerifyPayment.disabled = false;
+    }
   }
 
   const copyBtnTimers = new WeakMap();
@@ -1032,6 +1881,7 @@
     el.searchInput.value = '';
     el.filterCrossFee.checked = false;
     state.dupsExpanded = false;
+    state.anomaliesExpanded = false;
     processAllFiles();
     showToast('Cleared all local data');
   });
@@ -1045,6 +1895,13 @@
     state.dupsExpanded = !state.dupsExpanded;
     renderDuplicates();
   });
+
+  if (el.btnToggleAnomalies) el.btnToggleAnomalies.addEventListener('click', () => {
+    state.anomaliesExpanded = !state.anomaliesExpanded;
+    renderAnomalies();
+  });
+
+  if (el.btnDownloadAnomalies) el.btnDownloadAnomalies.addEventListener('click', downloadAnomaliesCsv);
 
   // Manual column mapping override & single-file removal (event delegation)
   el.fileCards.addEventListener('change', e => {
@@ -1079,11 +1936,33 @@
 
   // Export & PRO modal
   el.btnExportFree.addEventListener('click', exportFreeCsv);
-  el.btnExportPro.addEventListener('click', openProModal);
+  if (el.btnExportKoinly) el.btnExportKoinly.addEventListener('click', () => exportTaxCsv('koinly'));
+  if (el.btnExportCoinLedger) el.btnExportCoinLedger.addEventListener('click', () => exportTaxCsv('coinledger'));
+  el.btnExportPro.addEventListener('click', handleProExportClick);
+  window.addEventListener('csv-cleaner:auth-change', updateProExportButton);
   el.btnCloseModal.addEventListener('click', closeProModal);
   el.btnModalOk.addEventListener('click', closeProModal);
   el.btnCopyAddress.addEventListener('click', () => {
-    copyText(el.proAddress.textContent.trim(), 'Copied deposit address', el.btnCopyAddress);
+    copyText(paymentAddressFor(paymentState.network), 'Copied deposit address', el.btnCopyAddress);
+  });
+  el.proNetworkBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      paymentState = paymentStateReducer(paymentState, { type: 'select_network', network: btn.dataset.payNetwork });
+      setPaymentStatus('');
+      renderPaymentNetwork();
+      const auth = window.csvCleanerAuth;
+      if (auth && auth.isSignedIn()) ensurePaymentOrder();
+    });
+  });
+  if (el.btnProSignin) el.btnProSignin.addEventListener('click', () => {
+    const auth = window.csvCleanerAuth;
+    closeProModal();
+    if (auth && typeof auth.openAuthModal === 'function') auth.openAuthModal();
+  });
+  if (el.btnVerifyPayment) el.btnVerifyPayment.addEventListener('click', handleVerifyPaymentClick);
+  // 登录状态变化后若弹窗开着，刷新为付款视图
+  window.addEventListener('csv-cleaner:auth-change', () => {
+    if (!el.proModal.hidden) openProModal();
   });
   el.btnCopyEmail.addEventListener('click', () => {
     copyText(el.proEmail.textContent.trim(), 'Copied contact email');
