@@ -140,7 +140,7 @@
     cooldownTimer = null;
     cooldownRemaining = 0;
     el.btnResend.disabled = false;
-    el.btnResend.textContent = 'Resend Code';
+    el.btnResend.textContent = 'Resend Link';
   }
 
   function startCooldown(seconds = RESEND_COOLDOWN_SEC) {
@@ -255,7 +255,7 @@
         auth: {
           persistSession: true,
           autoRefreshToken: true,
-          detectSessionInUrl: false
+          detectSessionInUrl: true
         }
       });
 
@@ -283,24 +283,24 @@
 
     el.btnSend.disabled = true;
     el.btnResend.disabled = true;
-    setStatus('Sending verification code…', 'info');
+    setStatus('Sending sign-in link…', 'info');
 
     try {
       const { error } = await client.auth.signInWithOtp({
         email,
-        options: { shouldCreateUser: true }
+        options: { shouldCreateUser: true, emailRedirectTo: window.location.origin + window.location.pathname }
       });
       if (error) {
-        setStatus(error.message || 'Could not send verification code.', 'error');
+        setStatus(error.message || 'Could not send sign-in link.', 'error');
         return;
       }
 
       pendingEmail = email;
       setStep('code');
       startCooldown();
-      setStatus('Verification code sent. Check your inbox (and spam folder).', 'success');
+      setStatus('Sign-in link sent. Open it in this browser to sign in (check spam folder too).', 'success');
     } catch (err) {
-      setStatus(err && err.message ? err.message : 'Network error while sending code.', 'error');
+      setStatus(err && err.message ? err.message : 'Network error while sending link.', 'error');
     } finally {
       el.btnSend.disabled = false;
       if (cooldownRemaining <= 0) {
@@ -394,14 +394,15 @@
     sendOtp(email);
   });
 
-  el.formCode.addEventListener('submit', e => {
+  el.formCode.addEventListener('submit', async e => {
     e.preventDefault();
     const code = el.inputCode.value.replace(/\s+/g, '');
-    if (!/^\d{8}$/.test(code)) {
-      setStatus('Please enter the 8-digit verification code from your email.', 'error');
-      return;
+    if (/^\d{8}$/.test(code)) { verifyOtp(code); return; }
+    if (client) {
+      const { data } = await client.auth.getSession();
+      if (data && data.session) { updateAuthUI(data.session); closeAuthModal(); return; }
     }
-    verifyOtp(code);
+    setStatus('Not signed in yet. Open the sign-in link from your email in this browser, then try again.', 'info');
   });
 
   el.btnResend.addEventListener('click', () => {

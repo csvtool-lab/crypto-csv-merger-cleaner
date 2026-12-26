@@ -335,7 +335,7 @@
       <div id="pro-signin-box" hidden>
         <p>Sign in first so the payment can be linked to your account. Pro is unlocked for the account you sign in with.</p>
         <div class="modal-actions">
-          <button type="button" class="btn btn-primary" id="btn-pro-signin">Sign In with Email Code</button>
+          <button type="button" class="btn btn-primary" id="btn-pro-signin">Sign In with Email Link</button>
         </div>
       </div>
 
@@ -403,9 +403,9 @@
   <div class="modal-backdrop" id="auth-modal" hidden role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
     <div class="modal-card auth-modal-card">
       <button type="button" class="modal-close" id="btn-auth-close" aria-label="Close sign-in modal">×</button>
-      <div class="auth-modal-badge">EMAIL OTP</div>
-      <h2 id="auth-modal-title">Sign In with Email Code</h2>
-      <p class="auth-modal-lead">Enter your email to receive an 8-digit verification code. Your CSV files remain strictly in your browser.</p>
+      <div class="auth-modal-badge">EMAIL SIGN-IN</div>
+      <h2 id="auth-modal-title">Sign In with Email Link</h2>
+      <p class="auth-modal-lead">Enter your email and we will send you a sign-in link. Open the link in this browser to sign in. Your CSV files remain strictly in your browser.</p>
 
       <div class="auth-status" id="auth-status" role="status" aria-live="polite" hidden></div>
 
@@ -414,22 +414,22 @@
           <label class="auth-label" for="auth-input-email">Email Address</label>
           <input type="email" id="auth-input-email" class="auth-input" placeholder="you@example.com" autocomplete="email" required />
           <div class="modal-actions">
-            <button type="submit" class="btn btn-primary" id="btn-auth-send">Send Code</button>
+            <button type="submit" class="btn btn-primary" id="btn-auth-send">Send Sign-In Link</button>
           </div>
         </form>
       </div>
 
       <div id="auth-step-code" hidden>
-        <p class="auth-sent-hint">Code sent to <strong id="auth-sent-to"></strong></p>
+        <p class="auth-sent-hint">Sign-in link sent to <strong id="auth-sent-to"></strong></p>
         <form id="auth-form-code" class="auth-form" novalidate>
-          <label class="auth-label" for="auth-input-code">8-Digit Verification Code</label>
-          <input type="text" id="auth-input-code" class="auth-input auth-code-input" placeholder="12345678" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required />
+          <label class="auth-label" for="auth-input-code">Check your inbox and open the sign-in link</label>
+          <input type="text" id="auth-input-code" class="auth-input auth-code-input" placeholder="Waiting for link…" inputmode="numeric" autocomplete="one-time-code" maxlength="10" required />
           <div class="auth-secondary-actions">
-            <button type="button" class="btn btn-ghost btn-sm" id="btn-auth-resend">Resend Code</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="btn-auth-resend">Resend Link</button>
             <button type="button" class="btn btn-ghost btn-sm" id="btn-auth-change-email">Change Email</button>
           </div>
           <div class="modal-actions">
-            <button type="submit" class="btn btn-primary" id="btn-auth-verify">Verify &amp; Sign In</button>
+            <button type="submit" class="btn btn-primary" id="btn-auth-verify">I Opened the Link</button>
           </div>
         </form>
       </div>
