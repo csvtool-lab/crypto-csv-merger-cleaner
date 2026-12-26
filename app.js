@@ -20,14 +20,14 @@
     bep20: {
       id: 'bep20',
       label: 'BEP20 (BNB Chain)',
-      address: '0x488935465b40f14EEfD97FD33E0931EdA8b8E822',
+      address: '0x5FEBe6Fc75763d85024cc5020DC322D26E91Dd73',
       addressHint: 'Address starts with "0x"',
       txHashPattern: /^0x[0-9a-fA-F]{64}$/
     },
     arbitrum: {
       id: 'arbitrum',
       label: 'Arbitrum One',
-      address: '0x488935465b40f14EEfD97FD33E0931EdA8b8E822',
+      address: '0x5FEBe6Fc75763d85024cc5020DC322D26E91Dd73',
       addressHint: 'Address starts with "0x"',
       txHashPattern: /^0x[0-9a-fA-F]{64}$/
     }
