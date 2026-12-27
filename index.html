@@ -18,28 +18,20 @@
   </style>
 </head>
 <body>
-  <!-- Prominent local-processing privacy banner -->
-  <div class="privacy-banner" role="status">
-    <svg class="icon-shield" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-      <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
-      <path d="m9 12 2 2 4-4"></path>
-    </svg>
-    <span><strong>Local CSV Processing</strong> — No wallet connection, no private keys. CSV files stay in your browser and are never uploaded.</span>
-  </div>
-
   <div class="app-shell">
     <header class="app-header">
       <div class="header-main">
         <div class="logo-mark" aria-hidden="true">CSV</div>
         <div>
-          <h1>Binance + OKX CSVs, merged &amp; deduplicated</h1>
-          <p class="subtitle">Drop in overlapping Binance and OKX exports: rows are merged and deduplicated locally in your browser, anomalies are listed separately, and clean rows export in Koinly and CoinLedger templates. Your files never leave this device. Exchange formats change, so try a small file first and always review the result before filing.</p>
+          <div class="eyebrow">BINANCE + OKX CSV CLEANER</div>
+          <h1>Overlapping exports in. One clean ledger out.</h1>
+          <p class="subtitle">Drop your Binance and OKX CSVs together — duplicates removed, anomalies flagged, ready for Koinly or CoinLedger.</p>
         </div>
       </div>
       <div class="header-badges">
-        <span class="badge badge-neutral">Local CSV Engine</span>
-        <span class="badge badge-neutral">Exact Decimal Math</span>
-        <span class="badge badge-emerald">Supabase Auth</span>
+        <span class="badge badge-neutral">100% local</span>
+        <span class="badge badge-neutral">Koinly + CoinLedger ready</span>
+        <span class="badge badge-emerald">Anomaly report included</span>
         <span class="auth-controls" id="auth-controls">
           <button type="button" class="btn btn-secondary btn-sm" id="btn-auth-open">Sign In</button>
           <span class="auth-user-email" id="auth-user-email" hidden></span>
@@ -58,7 +50,7 @@
       <div class="stat-card stat-card-warn">
         <div class="stat-label">Duplicates Removed</div>
         <div class="stat-value" id="stat-dups">0</div>
-        <div class="stat-hint">By TxHash + Time + Coin + Amount</div>
+        <div class="stat-hint">Repeated rows counted once</div>
       </div>
       <div class="stat-card stat-card-good">
         <div class="stat-label">Valid Clean Rows</div>
@@ -87,9 +79,11 @@
           <strong>Drop multiple .csv files here</strong>, or <span class="link-like">browse files</span>
         </div>
         <div class="drop-zone-sub">
-          Built for Binance and OKX exports; other CSVs can be mapped manually below. UTF-8 / GBK auto-detected in browser memory.
+          Built for Binance and OKX exports. UTF-8 / GBK auto-detected.
         </div>
       </div>
+      <p class="trust-line">Files never leave your browser. No upload, no wallet, no keys.</p>
+      <p class="price-line">Free for 100 rows · Pro 9 USDT once, unlocks everything</p>
 
       <div class="controls-bar">
         <div class="controls-left">
@@ -124,7 +118,7 @@
       <div class="panel-header">
         <div>
           <h2>Loaded Files &amp; Column Mapping</h2>
-          <p class="panel-desc">Common exchange headers (Binance / OKX, etc.) are auto-matched. Override any dropdown below to recalculate instantly.</p>
+          <p class="panel-desc">Headers are matched for you. Change any dropdown to recalculate instantly.</p>
         </div>
         <button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-mapping">Collapse Mapping</button>
       </div>
@@ -134,32 +128,32 @@
     <!-- Empty state -->
     <section class="panel empty-state" id="empty-state">
       <h2>From overlapping exports to one clean ledger</h2>
-      <p class="panel-desc">Exported the same months twice, from two exchanges? Drop every file in together — duplicates across overlapping exports are removed, and anything that looks wrong is flagged instead of silently exported.</p>
+      <p class="panel-desc">Exported the same months twice? Drop every file in together — repeats are removed, and anything that looks wrong is flagged, not hidden.</p>
       <div class="feature-grid">
         <div class="feature-card">
           <div class="feature-num">01</div>
           <h3>Overlapping Exports</h3>
-          <p>Merge many Binance / OKX files at once and deduplicate repeated rows, with live raw / duplicate / clean counts.</p>
+          <p>Merge many files at once. Repeated rows are counted once, with live counts as you go.</p>
         </div>
         <div class="feature-card">
           <div class="feature-num">02</div>
           <h3>Inconsistent Headers</h3>
-          <p>Auto-map <code>UTC_Time / Coin / Change</code> and <code>Time / Currency / Amount</code>, with manual overrides.</p>
+          <p>Headers mapped for you — Binance and OKX formats recognized automatically.</p>
         </div>
         <div class="feature-card">
           <div class="feature-num">03</div>
           <h3>Fees Mixed with Net</h3>
-          <p>Summarize net change and cumulative fees separately per asset, including cross-currency fees (BNB / OKB).</p>
+          <p>See what moved and what fees cost you, per asset, kept separate and clear.</p>
         </div>
         <div class="feature-card">
           <div class="feature-num">04</div>
           <h3>Koinly / CoinLedger Templates</h3>
-          <p>Export clean rows in Koinly or CoinLedger template format, or plain UTF-8 CSV with BOM for Excel.</p>
+          <p>Download ready-to-import files for Koinly or CoinLedger, or a plain CSV for Excel.</p>
         </div>
         <div class="feature-card">
           <div class="feature-num">05</div>
           <h3>Anomalies &amp; Gaps</h3>
-          <p>Unknown coins, bad amounts and long record gaps are listed in a separate report — excluded from export, never hidden.</p>
+          <p>Bad rows and long gaps go into a separate report — excluded from export, never hidden.</p>
         </div>
       </div>
     </section>
@@ -171,7 +165,7 @@
         <div class="panel-header">
           <div>
             <h2>Summary by Asset (Net Change vs. Fees)</h2>
-            <p class="panel-desc">Exchanges use different fee sign conventions (e.g., negative on OKX, positive on Binance). Cumulative fees are totaled using absolute values.</p>
+            <p class="panel-desc">Net change and fees, totaled per asset.</p>
           </div>
         </div>
         <div class="table-wrap">
@@ -189,9 +183,10 @@
             <tbody id="summary-tbody"></tbody>
           </table>
         </div>
-        <p class="table-note">
-          Calculation note: <strong>Net Change</strong> sums the mapped <code>Amount / Change</code> column as reported in your CSV files without subtracting or adding the <code>Fee</code> column—so whether a same-currency fee is already reflected in Net Change depends on your exchange's CSV convention. Each row in the detail table below represents a single exchange ledger leg (for example, a spot trade typically appears as separate base and quote rows).
-        </p>
+        <details class="notes-fold">
+          <summary>How it works / Notes</summary>
+          <p class="table-note">Exchanges use different fee sign conventions (negative on OKX, positive on Binance), so cumulative fees are totaled using absolute values. <strong>Net Change</strong> sums the mapped amount column as reported in your CSV files without subtracting or adding the fee column — whether a same-currency fee is already reflected in Net Change depends on your exchange's CSV convention. Each row in the detail table below is a single exchange ledger leg (a spot trade typically appears as separate base and quote rows).</p>
+        </details>
       </section>
 
       <!-- Cleaned ledger detail & export -->
@@ -202,7 +197,7 @@
             <p class="panel-desc" id="detail-subtitle">Sorted by standardized timestamp.</p>
           </div>
           <div class="export-actions">
-            <button type="button" class="btn btn-secondary" id="btn-export-free">
+            <button type="button" class="btn btn-primary" id="btn-export-free">
               Export CSV (UTF-8 BOM)
             </button>
             <button type="button" class="btn btn-secondary" id="btn-export-koinly">
@@ -252,7 +247,7 @@
         <div class="panel-header">
           <div>
             <h2>Removed Duplicates (<span id="dups-count-badge">0</span>)</h2>
-            <p class="panel-desc">These rows matched an earlier record on TxHash + UTC time (to the second) + Coin + Amount and were removed.</p>
+            <p class="panel-desc">Rows that matched an earlier record and were removed.</p>
           </div>
           <button type="button" class="btn btn-secondary btn-sm" id="btn-toggle-dups">Show List</button>
         </div>
@@ -278,7 +273,7 @@
         <div class="panel-header panel-header-wrap">
           <div>
             <h2>Anomalies &amp; Possible Gaps (<span id="anomalies-count-badge">0</span>)</h2>
-            <p class="panel-desc">Anomaly rows (unknown coin, invalid amount/time, missing type) are excluded from CSV export and listed here with their source row. Possible gaps are same-file periods over 90 days with no records — just a hint to check for missing exports; they may also be normal inactivity.</p>
+            <p class="panel-desc">Bad rows are excluded from export and listed here. Long gaps may mean a missing export.</p>
           </div>
           <div class="export-actions">
             <button type="button" class="btn btn-secondary btn-sm" id="btn-download-anomalies">Download Anomalies CSV</button>
@@ -301,7 +296,7 @@
               <tbody id="anomalies-tbody"></tbody>
             </table>
           </div>
-          <p class="table-note">Possible time gaps (same file, over 90 days between records). This is only a hint — it may simply mean no trading activity in that period.</p>
+          <details class="notes-fold"><summary>How it works / Notes</summary><p class="table-note">Anomaly rows (unknown coin, invalid amount/time, missing type) are excluded from CSV export and listed with their source row. Possible gaps are same-file periods over 90 days with no records — just a hint to check for missing exports; they may also be normal inactivity.</p></details>
           <div class="table-wrap table-scroll">
             <table class="data-table data-table-muted">
               <thead>
@@ -320,7 +315,8 @@
     </div>
 
     <footer class="app-footer">
-      CSV files are processed locally and never uploaded · Page loads Supabase SDK from CDN; sign-in, session restore, and Pro checks connect to Supabase · No analytics · Always review exported CSVs before accounting or tax filing
+      No analytics · Sign-in and Pro checks connect to Supabase<br>
+      Exchange formats change — review the result before filing. Not tax advice.
     </footer>
   </div>
 
@@ -399,13 +395,13 @@
     </div>
   </div>
 
-  <!-- Email OTP sign-in modal (Supabase Auth, isolated from CSV logic) -->
+  <!-- Email sign-in modal (isolated from CSV logic) -->
   <div class="modal-backdrop" id="auth-modal" hidden role="dialog" aria-modal="true" aria-labelledby="auth-modal-title">
     <div class="modal-card auth-modal-card">
       <button type="button" class="modal-close" id="btn-auth-close" aria-label="Close sign-in modal">×</button>
       <div class="auth-modal-badge">EMAIL SIGN-IN</div>
       <h2 id="auth-modal-title">Sign In with Email Link</h2>
-      <p class="auth-modal-lead">Enter your email and we will send you a sign-in link. Open the link in this browser to sign in. Your CSV files remain strictly in your browser.</p>
+      <p class="auth-modal-lead">Enter your email and we will send you a sign-in link. Open the link in this browser to sign in.</p>
 
       <div class="auth-status" id="auth-status" role="status" aria-live="polite" hidden></div>
 
