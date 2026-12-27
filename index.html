@@ -3,18 +3,18 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Crypto CSV Merger &amp; Cleaner</title>
+  <title>Binance + OKX CSV Merger — Deduplicate &amp; Export for Koinly / CoinLedger</title>
   <link rel="stylesheet" href="style.css" />
   <style>
     .pay-network-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
-    .pay-network-btn.pay-network-active { outline: 2px solid currentColor; font-weight: 700; }
-    .pro-pay-warning { border: 1px solid #b45309; background: #fffbeb; color: #92400e;
-      border-radius: 8px; padding: 10px 12px; margin: 12px 0; font-size: 14px; }
-    .pro-pay-status { margin: 10px 0; font-size: 14px; }
-    .pro-pay-status[data-kind="error"] { color: #b91c1c; }
-    .pro-pay-status[data-kind="success"] { color: #047857; }
-    .pro-txhash-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
-    .pro-txhash-input { flex: 1 1 260px; padding: 8px; font-family: monospace; }
+    .pay-network-btn.pay-network-active { outline: 2px solid #7cc0ff; outline-offset: 1px; font-weight: 700; }
+    .pro-pay-warning { border: 1px solid rgba(251,191,36,.45); background: rgba(251,191,36,.12); color: #fde68a;
+      border-radius: 14px; padding: 12px 14px; margin: 12px 0; font-size: 13.5px; }
+    .pro-pay-status { margin: 10px 0; font-size: 13.5px; }
+    .pro-pay-status[data-kind="error"] { color: #f87171; }
+    .pro-pay-status[data-kind="success"] { color: #34d399; }
+    .pro-txhash-row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+    .pro-txhash-input { flex: 1 1 240px; min-width: 0; font-family: monospace; }
   </style>
 </head>
 <body>
@@ -32,8 +32,8 @@
       <div class="header-main">
         <div class="logo-mark" aria-hidden="true">CSV</div>
         <div>
-          <h1>Crypto CSV Merger &amp; Cleaner</h1>
-          <p class="subtitle">Merge multi-exchange CSVs locally with deduplication, header mapping, separate fee totals, timestamp normalization, and UTF-8 BOM export.</p>
+          <h1>Binance + OKX CSVs, merged &amp; deduplicated</h1>
+          <p class="subtitle">Drop in overlapping Binance and OKX exports: rows are merged and deduplicated locally in your browser, anomalies are listed separately, and clean rows export in Koinly and CoinLedger templates. Your files never leave this device. Exchange formats change, so try a small file first and always review the result before filing.</p>
         </div>
       </div>
       <div class="header-badges">
@@ -87,7 +87,7 @@
           <strong>Drop multiple .csv files here</strong>, or <span class="link-like">browse files</span>
         </div>
         <div class="drop-zone-sub">
-          Compatible with Binance, OKX, and custom exchange exports. Auto-detects UTF-8 / GBK encoding directly in browser memory.
+          Built for Binance and OKX exports; other CSVs can be mapped manually below. UTF-8 / GBK auto-detected in browser memory.
         </div>
       </div>
 
@@ -133,13 +133,13 @@
 
     <!-- Empty state -->
     <section class="panel empty-state" id="empty-state">
-      <h2>Solve 5 Common Crypto CSV Headaches in Seconds</h2>
-      <p class="panel-desc">Try dropping <code>sample_binance.csv</code> and <code>sample_okx.csv</code> from this folder into the upload area above.</p>
+      <h2>From overlapping exports to one clean ledger</h2>
+      <p class="panel-desc">Exported the same months twice, from two exchanges? Drop every file in together — duplicates across overlapping exports are removed, and anything that looks wrong is flagged instead of silently exported.</p>
       <div class="feature-grid">
         <div class="feature-card">
           <div class="feature-num">01</div>
-          <h3>Duplicate Imports</h3>
-          <p>Merge multiple CSVs and deduplicate by <code>TxHash + Time + Coin + Amount</code> with live row counts.</p>
+          <h3>Overlapping Exports</h3>
+          <p>Merge many Binance / OKX files at once and deduplicate repeated rows, with live raw / duplicate / clean counts.</p>
         </div>
         <div class="feature-card">
           <div class="feature-num">02</div>
@@ -153,13 +153,13 @@
         </div>
         <div class="feature-card">
           <div class="feature-num">04</div>
-          <h3>Excel Encoding Issues</h3>
-          <p>Export clean UTF-8 CSV with a BOM header so Excel opens special characters and Chinese text properly.</p>
+          <h3>Koinly / CoinLedger Templates</h3>
+          <p>Export clean rows in Koinly or CoinLedger template format, or plain UTF-8 CSV with BOM for Excel.</p>
         </div>
         <div class="feature-card">
           <div class="feature-num">05</div>
-          <h3>Messy Timestamps</h3>
-          <p>Normalize milliseconds and timezone suffixes into sorted <code>YYYY-MM-DD HH:MM:SS</code> strings.</p>
+          <h3>Anomalies &amp; Gaps</h3>
+          <p>Unknown coins, bad amounts and long record gaps are listed in a separate report — excluded from export, never hidden.</p>
         </div>
       </div>
     </section>

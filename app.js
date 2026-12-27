@@ -1558,6 +1558,56 @@
     }, 2800);
   }
 
+  /* Local confetti — canvas only, no external requests. Fired once when a
+     payment verification newly unlocks Pro (not for already-Pro accounts). */
+  function launchConfetti() {
+    try {
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const canvas = document.createElement('canvas');
+      canvas.className = 'confetti-canvas';
+      canvas.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(canvas);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) { canvas.remove(); return; }
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const W = window.innerWidth, H = window.innerHeight;
+      canvas.width = W * dpr; canvas.height = H * dpr;
+      ctx.scale(dpr, dpr);
+      const colors = ['#0a84ff', '#7cc0ff', '#a78bfa', '#34d399', '#fbbf24', '#f5f7ff'];
+      const pieces = Array.from({ length: 140 }, () => ({
+        x: Math.random() * W,
+        y: -20 - Math.random() * H * 0.35,
+        w: 6 + Math.random() * 6,
+        h: 8 + Math.random() * 8,
+        vy: 2.2 + Math.random() * 3.2,
+        vx: -1.4 + Math.random() * 2.8,
+        rot: Math.random() * Math.PI,
+        vr: -0.12 + Math.random() * 0.24,
+        color: colors[(Math.random() * colors.length) | 0]
+      }));
+      const start = performance.now();
+      const DURATION = 2400;
+      (function frame(now) {
+        const t = now - start;
+        ctx.clearRect(0, 0, W, H);
+        ctx.globalAlpha = t > DURATION - 500 ? Math.max(0, (DURATION - t) / 500) : 1;
+        for (const pc of pieces) {
+          pc.x += pc.vx + Math.sin((t / 300) + pc.rot) * 0.8;
+          pc.y += pc.vy;
+          pc.rot += pc.vr;
+          ctx.save();
+          ctx.translate(pc.x, pc.y);
+          ctx.rotate(pc.rot);
+          ctx.fillStyle = pc.color;
+          ctx.fillRect(-pc.w / 2, -pc.h / 2, pc.w, pc.h);
+          ctx.restore();
+        }
+        if (t < DURATION) requestAnimationFrame(frame);
+        else canvas.remove();
+      })(start);
+    } catch { /* confetti must never break the unlock flow */ }
+  }
+
   /* -------------------------------------------------------------------------- */
   /*  Pro 付款弹窗：三网络选择 + 建订单 + TxHash 核销（Supabase Edge Function）   */
   /* -------------------------------------------------------------------------- */
@@ -1753,6 +1803,7 @@
         updateProExportButton();
         updateProExportButton();
         showToast('Pro unlocked');
+        launchConfetti();
       } else if (status === 'pending') {
         setPaymentStatus('Transaction found but not confirmed enough yet. Wait about a minute, then click verify again.', 'info');
       } else if (status === 'underpaid') {
