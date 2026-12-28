@@ -119,5 +119,17 @@
       Last updated 2026-12-29. Exchange formats change — review the result before filing. Not tax advice.
     </footer>
   </div>
+<script>
+/* Privacy-friendly page-view counter: path + referrer host only. No cookies, no file data. */
+(function(){try{
+  if(location.hostname!=="csvtoollab.com")return;
+  var ref="";try{ref=document.referrer?new URL(document.referrer).hostname:"";}catch(e){}
+  fetch("https://grwhbtzuiqovsnkhsoyd.supabase.co/rest/v1/page_views",{
+    method:"POST",keepalive:true,
+    headers:{"apikey":"sb_publishable_7MWk9GGBRlZ9oLYKwRq0UQ_OaliUQoR","Authorization":"Bearer sb_publishable_7MWk9GGBRlZ9oLYKwRq0UQ_OaliUQoR","Content-Type":"application/json","Prefer":"return=minimal"},
+    body:JSON.stringify({path:location.pathname,referrer_host:ref})
+  }).catch(function(){});
+}catch(e){}})();
+</script>
 </body>
 </html>
