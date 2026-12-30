@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PrivatePay Lens — See What Your Payment Reveals</title>
+<meta name="description" content="Interactive explainer comparing public BNB Chain transfers with shielded AnomaPay payments and selective disclosure.">
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:#0b1020;color:#fff}
+.wrap{max-width:960px;margin:0 auto;padding:32px 20px 64px}
+h1{font-size:clamp(32px,6vw,56px);margin:8px 0}.sub{color:#aeb8d8;font-size:18px;line-height:1.5}
+.badge{display:inline-block;background:#f0b90b;color:#111;font-weight:800;padding:6px 12px;border-radius:999px}
+.card{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);backdrop-filter:blur(12px);border-radius:20px;padding:24px;margin:24px 0;animation:rise .6s ease both}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+label{display:block;color:#aeb8d8;margin:14px 0 6px}input{width:100%;padding:13px;border-radius:12px;border:1px solid #39436e;background:#111833;color:#fff;font-size:16px}
+button{background:#f0b90b;border:0;padding:14px 22px;border-radius:12px;font-weight:800;font-size:16px;cursor:pointer;margin-top:18px;transition:transform .15s}button:hover{transform:translateY(-2px)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}@media(max-width:700px){.grid{grid-template-columns:1fr}}
+.panel{border-radius:16px;padding:20px}.bad{background:rgba(255,90,90,.12);border:1px solid rgba(255,90,90,.4)}.good{background:rgba(61,220,151,.12);border:1px solid rgba(61,220,151,.45)}
+li{margin:9px 0;line-height:1.45}.ok{color:#3ddc97}.warn{color:#ff8a8a}
+.receipt{background:#0f1730;border:1px dashed #5b6aa8;border-radius:14px;padding:18px;white-space:pre-wrap;word-break:break-word}
+.score{font-size:42px;font-weight:900}.small{color:#aeb8d8;font-size:14px;line-height:1.6}
+.wave{display:flex;gap:5px;align-items:flex-end;height:42px;margin:18px 0}.wave i{width:8px;background:linear-gradient(#f0b90b,#3ddc97);border-radius:99px;animation:pulse 1.1s ease-in-out infinite}
+@keyframes pulse{0%,100%{height:10px}50%{height:40px}}
+</style></head><body><main class="wrap">
+<span class="badge">BNB Privacy Hackathon · AnomaPay Track</span>
+<h1>PrivatePay Lens</h1>
+<p class="sub">See exactly what a normal BNB Chain payment reveals — and what a shielded AnomaPay payment hides. Privacy by default, disclosure by choice.</p>
+<div class="wave" aria-hidden="true"><i></i><i style="animation-delay:.1s"></i><i style="animation-delay:.2s"></i><i style="animation-delay:.3s"></i><i style="animation-delay:.4s"></i><i style="animation-delay:.5s"></i><i style="animation-delay:.6s"></i><i style="animation-delay:.7s"></i></div>
+
+<section class="card">
+<label for="amount">Amount (USDT)</label><input id="amount" type="number" min="0" step="0.01" value="50">
+<label for="recipient">Recipient</label><input id="recipient" value="merchant.example">
+<label for="memo">Memo / invoice note</label><input id="memo" value="Invoice #1042 — design service">
+<button id="compareBtn" type="button">Compare privacy</button>
+<button id="receiptBtn" type="button" style="background:#3ddc97">Generate selective-disclosure receipt</button>
+<div id="output" aria-live="polite"></div>
+</section>
+
+<section class="card"><h2>How it works</h2>
+<p class="small">1. Enter a payment. 2. Compare public vs shielded disclosure side by side. 3. Generate a receipt that proves only what accounting needs — amount, recipient label and memo — without exposing wallet history. This is an educational UX prototype: no wallet connection, no funds move, nothing is tracked or uploaded.</p>
+</section>
+<p class="small">Built for the BNB Chain Privacy Hackathon (AnomaPay track). Deadline 2027-01-15 23:59 UTC.</p>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+function esc(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function values(){return{amount:esc($('amount').value||'0'),recipient:esc($('recipient').value||'recipient'),memo:esc($('memo').value||'')}}
+function compare(){const v=values();$('output').innerHTML=`
+<div class="grid" style="margin-top:22px">
+<div class="panel bad"><div class="score warn">0/5</div><h3>Public transfer reveals</h3><ul>
+<li>Sender wallet address</li><li>Recipient: ${v.recipient}</li><li>Amount: ${v.amount} USDT</li>
+<li>Exact time of payment</li><li>Full history linkability — anyone can trace past and future activity</li></ul></div>
+<div class="panel good"><div class="score ok">5/5</div><h3>Shielded AnomaPay flow hides</h3><ul>
+<li>Sender identity shielded</li><li>Counterparty shielded</li><li>Amount shielded from public view</li>
+<li>Recipient can still verify receipt</li><li>Selective disclosure for accounting / audit</li></ul></div></div>
+<p><b>Rule:</b> privacy by default, disclosure by choice.</p>`}
+function receipt(){const v=values();const id='PPL-'+Math.random().toString(36).slice(2,10).toUpperCase();
+$('output').innerHTML=`<h3 style="margin-top:22px">Selective-disclosure receipt</h3><div class="receipt">Receipt ID: ${id}
+Amount: ${v.amount} USDT
+Recipient label: ${v.recipient}
+Memo: ${v.memo}
+Disclosed: amount, recipient label, memo
+Not disclosed: sender wallet, balance, transaction history
+Status: DEMO — educational prototype, no funds moved</div>
+<p class="small">Share this with your accountant. Keep your wallet history private.</p>`}
+$('compareBtn').addEventListener('click',compare);
+$('receiptBtn').addEventListener('click',receipt);
+compare();
+</script></body></html>
