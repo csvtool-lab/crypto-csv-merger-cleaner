@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TinyASR 语音转文字演示 · CSVTool Lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;color:#eef2ff;background:#070b1d;overflow-x:hidden}
+.bg{position:fixed;inset:0;background:radial-gradient(600px 400px at 15% 10%,rgba(59,130,246,.45),transparent 60%),radial-gradient(700px 500px at 85% 90%,rgba(99,102,241,.5),transparent 60%),#070b1d;animation:drift 9s ease-in-out infinite alternate}
+@keyframes drift{from{transform:scale(1)}to{transform:scale(1.08) translateY(-12px)}}
+main{position:relative;max-width:920px;margin:0 auto;padding:36px 18px 60px}
+h1{font-size:clamp(28px,5vw,44px);margin:0 0 8px;background:linear-gradient(90deg,#93c5fd,#c7d2fe,#93c5fd);background-size:200%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:shine 4s linear infinite}
+@keyframes shine{to{background-position:200%}}
+p{color:#cbd5e1;line-height:1.7}.card{background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.16);border-radius:20px;padding:18px;backdrop-filter:blur(14px);box-shadow:0 20px 60px rgba(0,0,0,.35);animation:up .7s ease both}
+@keyframes up{from{opacity:0;transform:translateY(16px)}to{opacity:1}}
+iframe{width:100%;height:640px;border:0;border-radius:14px;background:#151514}
+.wave{display:flex;gap:4px;align-items:flex-end;height:34px;margin:14px 0}.wave i{width:5px;border-radius:3px;background:linear-gradient(#60a5fa,#818cf8);animation:b 1s ease-in-out infinite}
+@keyframes b{0%,100%{height:8px}50%{height:32px}}
+a.btn{display:inline-block;margin-top:14px;padding:11px 18px;border-radius:12px;background:linear-gradient(90deg,#2563eb,#4f46e5);color:#fff;text-decoration:none;font-weight:600}
+small{color:#94a3b8;line-height:1.6;display:block;margin-top:12px}
+</style></head><body><div class="bg"></div><main>
+<h1>🎙️ TinyASR 语音转文字演示</h1>
+<p>Telegram 开源的 TinyASR 在浏览器本地转写，音频不离开你的设备。选语言（有中文、英文、缅甸语包），点录音说话，或拖一个音频文件进去，文字就会出来。首次加载模型约 30 多 MB，请等它加载完。</p>
+<div class="wave" id="w"></div>
+<div class="card">
+<iframe src="https://dkaraush.github.io/tinyasr/web/" allow="microphone" title="TinyASR official web demo"></iframe>
+<a class="btn" href="https://dkaraush.github.io/tinyasr/web/" target="_blank" rel="noopener">打不开？点这里去官方演示页 →</a>
+<small>说明：下方是 TinyASR 官方 WebAssembly 演示（dkaraush.github.io/tinyasr），模型 Apache 2.0。我们的 Telegram 机器人样机暂未接入语音转文字——Supabase 函数包上限装不下模型；这个演示是验证效果用的，群内自动转写需独立小服务。</small>
+</div></main>
+<script>const w=document.getElementById('w');for(let i=0;i<36;i++){const e=document.createElement('i');e.style.animationDelay=(i*0.06)+'s';w.appendChild(e)}</script>
+</body></html>
