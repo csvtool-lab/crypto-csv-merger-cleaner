@@ -110,15 +110,53 @@
     </footer>
   </div>
 <script>
-/* Privacy-friendly page-view counter: path + referrer host only. No cookies, no file data. */
+/* Privacy-friendly analytics v2: path + source bucket + dwell/trial signals.
+   No cookies, no IP/UA, no file data. Signals encoded in existing fields:
+   - initial view: path=pathname, referrer_host="src:<bucket>|<host>"
+   - engaged >=15s visible: path=pathname+"#engaged15"
+   - file picked (trial): path=pathname+"#trial"
+   Self-test: open once with ?selftest=1 (stored in localStorage) -> src:selftest. Clear with ?selftest=0. */
 (function(){try{
   if(location.hostname!=="csvtoollab.com")return;
-  var ref="";try{ref=document.referrer?new URL(document.referrer).hostname:"";}catch(e){}
-  fetch("https://grwhbtzuiqovsnkhsoyd.supabase.co/rest/v1/page_views",{
-    method:"POST",keepalive:true,
-    headers:{"apikey":"sb_publishable_7MWk9GGBRlZ9oLYKwRq0UQ_OaliUQoR","Authorization":"Bearer sb_publishable_7MWk9GGBRlZ9oLYKwRq0UQ_OaliUQoR","Content-Type":"application/json","Prefer":"return=minimal"},
-    body:JSON.stringify({path:location.pathname,referrer_host:ref})
-  }).catch(function(){});
+  var q=new URLSearchParams(location.search);
+  try{
+    if(q.get("selftest")==="1")localStorage.setItem("csvtool_selftest","1");
+    if(q.get("selftest")==="0")localStorage.removeItem("csvtool_selftest");
+  }catch(e){}
+  var host="";try{host=document.referrer?new URL(document.referrer).hostname:"";}catch(e){}
+  var utm=(q.get("utm_source")||"").toLowerCase().replace(/[^a-z0-9_-]/g,"").slice(0,30);
+  var bucket="direct";
+  if(utm)bucket="utm-"+utm;
+  else if(/google\./.test(host))bucket="google";
+  else if(host==="x.com"||/twitter\./.test(host))bucket="x";
+  else if(/reddit\./.test(host))bucket="reddit";
+  else if(/indiehackers\./.test(host))bucket="indiehackers";
+  else if(/github\./.test(host))bucket="github";
+  else if(host==="csvtoollab.com")bucket="internal";
+  else if(host)bucket="other";
+  try{if(localStorage.getItem("csvtool_selftest")==="1")bucket="selftest";}catch(e){}
+  var ref=("src:"+bucket+"|"+host).slice(0,200);
+  function send(p){try{
+    fetch("https://grwhbtzuiqovsnkhsoyd.supabase.co/rest/v1/page_views",{
+      method:"POST",keepalive:true,
+      headers:{"apikey":"sb_publishable_7MWk9GGBRlZ9oLYKwRq0UQ_OaliUQoR","Authorization":"Bearer sb_publishable_7MWk9GGBRlZ9oLYKwRq0UQ_OaliUQoR","Content-Type":"application/json","Prefer":"return=minimal"},
+      body:JSON.stringify({path:p.slice(0,200),referrer_host:ref})
+    }).catch(function(){});
+  }catch(e){}}
+  send(location.pathname);
+  var visibleMs=0,last=Date.now(),sent=false;
+  setInterval(function(){
+    var now=Date.now();
+    if(document.visibilityState==="visible")visibleMs+=now-last;
+    last=now;
+    if(!sent&&visibleMs>=15000){sent=true;send(location.pathname+"#engaged15");}
+  },1000);
+  var trialSent=false;
+  document.addEventListener("change",function(ev){
+    if(trialSent)return;
+    var t=ev.target;
+    if(t&&t.type==="file"&&t.files&&t.files.length){trialSent=true;send(location.pathname+"#trial");}
+  },true);
 }catch(e){}})();
 </script>
 </body>
