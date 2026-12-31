@@ -171,6 +171,7 @@
     timezoneSelect: document.getElementById('timezone-select'),
     sortSelect: document.getElementById('sort-select'),
     btnMerge: document.getElementById('btn-merge'),
+    btnSample: document.getElementById('btn-sample'),
     btnClear: document.getElementById('btn-clear'),
     mappingSection: document.getElementById('mapping-section'),
     btnToggleMapping: document.getElementById('btn-toggle-mapping'),
@@ -1549,6 +1550,75 @@
     el.fileInput.value = '';
   }
 
+
+  /* Built-in sample exports for one-click trial. Synthetic data only,
+     generated locally — two overlapping Binance bill exports (3 repeated
+     rows) plus one OKX trading export, with one intentionally blank
+     Binance row so the anomaly report has something to flag. */
+  const SAMPLE_FILES = [
+    {
+      name: 'sample-binance-jan.csv',
+      text: [
+        'User_ID,UTC_Time,Account,Operation,Coin,Change,Remark',
+        '1,2026-01-01 08:00:00,Spot,Deposit,USDT,10000,Sample deposit',
+        '1,2026-01-02 09:00:01,Spot,Buy,BTC,0.01,',
+        '1,2026-01-02 09:00:01,Spot,Buy,USDT,-650,',
+        '1,2026-01-02 09:00:01,Spot,Fee,BTC,-0.00001,',
+        '1,2026-01-03 10:15:22,Spot,Buy,ETH,0.5,',
+        '1,2026-01-03 10:15:22,Spot,Buy,USDT,-1500,',
+        '1,2026-01-03 10:15:22,Spot,Fee,ETH,-0.0005,',
+        '1,2026-01-03 10:20:00,Spot,Deposit,,,Sample blank row'
+      ].join('\n')
+    },
+    {
+      name: 'sample-binance-jan-overlap.csv',
+      text: [
+        'User_ID,UTC_Time,Account,Operation,Coin,Change,Remark',
+        '1,2026-01-02 09:00:01,Spot,Buy,BTC,0.01,',
+        '1,2026-01-02 09:00:01,Spot,Buy,USDT,-650,',
+        '1,2026-01-02 09:00:01,Spot,Fee,BTC,-0.00001,',
+        '1,2026-01-04 11:00:00,Spot,Buy,SOL,10,',
+        '1,2026-01-04 11:00:00,Spot,Buy,USDT,-1500,',
+        '1,2026-01-04 11:00:00,Spot,Fee,USDT,-0.15,'
+      ].join('\n')
+    },
+    {
+      name: 'sample-okx-trading.csv',
+      text: [
+        'id,Order id,Time,Trade Type,Instrument,Type,Amount,Unit,PL,Fee,Position Change,Position Balance,Balance Change,Balance,Unit',
+        '1001,9001,2026-01-05 09:30:00,Spot,BTC-USDT,Buy,0.02,BTC,0,-0.00002,0.02,0.02,0.01998,0.01998,BTC',
+        '1001,9001,2026-01-05 09:30:00,Spot,BTC-USDT,Sell,1300,USDT,0,0,-1300,8700,-1300,8700,USDT',
+        '1002,9002,2026-01-06 14:00:00,Spot,ETH-USDT,Buy,1,ETH,0,-0.001,1,1,0.999,0.999,ETH',
+        '1002,9002,2026-01-06 14:00:00,Spot,ETH-USDT,Sell,3000,USDT,0,0,-3000,5700,-3000,5700,USDT',
+        '1003,,2026-01-07 08:00:00,Transfer,USDT,Transfer,100,USDT,0,0,100,100,100,100,USDT'
+      ].join('\n')
+    }
+  ];
+
+  function loadSampleFiles() {
+    state.files = SAMPLE_FILES.map(sample => {
+      const { headers, rows } = parseCSV(sample.text);
+      return {
+        id: fileIdCounter++,
+        name: sample.name,
+        encoding: 'UTF-8 (sample)',
+        headers,
+        rows,
+        mapping: autoDetectMapping(headers),
+        detectedExchange: detectExchangeHint(headers)
+      };
+    });
+    el.searchInput.value = '';
+    el.filterCrossFee.checked = false;
+    state.dupsExpanded = true;
+    state.anomaliesExpanded = true;
+    processAllFiles();
+    showToast(`Sample loaded: ${state.rawRowCount} rows in, ${state.duplicateCount} duplicates removed, ${state.validRows.length} clean rows`);
+    if (el.resultsArea && !el.resultsArea.hidden) {
+      el.resultsArea.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+
   function showToast(msg) {
     el.toast.textContent = msg;
     el.toast.hidden = false;
@@ -1876,6 +1946,7 @@
     }
   });
   el.fileInput.addEventListener('change', e => handleFiles(e.target.files));
+  if (el.btnSample) el.btnSample.addEventListener('click', loadSampleFiles);
 
   ['dragenter', 'dragover'].forEach(evt => {
     el.dropZone.addEventListener(evt, e => {
