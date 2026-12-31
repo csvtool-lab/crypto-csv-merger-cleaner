@@ -1173,6 +1173,10 @@
     return str;
   }
 
+  function sampleOnlyLoaded() {
+    return state.files.length > 0 && state.files.every(f => f.isSample);
+  }
+
   function downloadCsvRows(allRows, filenamePrefix, limit) {
     const { rows, excluded } = selectExportRows(allRows, limit);
     if (rows.length === 0) {
@@ -1206,7 +1210,7 @@
     const a = document.createElement('a');
     const stamp = formatUtcMs(Date.now(), 8).slice(0, 10).replace(/-/g, '');
     a.href = url;
-    a.download = `${filenamePrefix}${rows.length}_${stamp}.csv`;
+    a.download = `${sampleOnlyLoaded() ? 'sample_' : ''}${filenamePrefix}${rows.length}_${stamp}.csv`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -1433,7 +1437,7 @@
           ].map(escapeCsvCell).join(','));
         }
       }
-      downloadCsvText(lines, `${kind}_${transactions.length}_${stamp}.csv`);
+      downloadCsvText(lines, `${sampleOnlyLoaded() ? 'sample_' : ''}${kind}_${transactions.length}_${stamp}.csv`);
     }
 
     if (anomalies.length > 0) {
@@ -1442,7 +1446,7 @@
       for (const a of anomalies) {
         lines.push([a.sourceFile, a.sourceRow, a.reason, a.type, a.coin, a.amount].map(escapeCsvCell).join(','));
       }
-      downloadCsvText(lines, `anomalies_${anomalies.length}_${stamp}.csv`);
+      downloadCsvText(lines, `${sampleOnlyLoaded() ? 'sample_' : ''}anomalies_${anomalies.length}_${stamp}.csv`);
     }
 
     const name = kind === 'koinly' ? 'Koinly' : 'CoinLedger';
@@ -1523,6 +1527,8 @@
     }
 
     let added = 0;
+    const hadSample = state.files.some(f => f.isSample);
+    const realFilesBefore = state.files.filter(f => !f.isSample);
     for (const file of incoming) {
       const buffer = await file.arrayBuffer();
       const { text, encoding } = decodeBuffer(buffer);
@@ -1531,7 +1537,7 @@
         showToast(`${file.name} is empty and was skipped`);
         continue;
       }
-      state.files.push({
+      realFilesBefore.push({
         id: fileIdCounter++,
         name: file.name,
         encoding,
@@ -1544,8 +1550,11 @@
     }
 
     if (added > 0) {
+      // Real files replace sample data so sample rows can never mix into exports.
+      state.files = realFilesBefore;
       processAllFiles();
-      showToast(`Imported ${added} CSV file${added === 1 ? '' : 's'} locally and cleaned`);
+      showToast(`Imported ${added} CSV file${added === 1 ? '' : 's'} locally and cleaned`
+        + (hadSample ? ' (sample data cleared)' : ''));
     }
     el.fileInput.value = '';
   }
@@ -1596,11 +1605,16 @@
   ];
 
   function loadSampleFiles() {
+    const hasRealFiles = state.files.some(f => !f.isSample);
+    if (hasRealFiles && !window.confirm('Load sample files? This will replace the files you have loaded.')) {
+      return;
+    }
     state.files = SAMPLE_FILES.map(sample => {
       const { headers, rows } = parseCSV(sample.text);
       return {
         id: fileIdCounter++,
         name: sample.name,
+        isSample: true,
         encoding: 'UTF-8 (sample)',
         headers,
         rows,
@@ -1613,7 +1627,8 @@
     state.dupsExpanded = true;
     state.anomaliesExpanded = true;
     processAllFiles();
-    showToast(`Sample loaded: ${state.rawRowCount} rows in, ${state.duplicateCount} duplicates removed, ${state.validRows.length} clean rows`);
+    const cleanCount = state.validRows.filter(r => !isExportAnomalyRow(r)).length;
+    showToast(`Sample loaded: ${state.rawRowCount} rows in, ${state.duplicateCount} duplicates removed, ${cleanCount} clean rows`);
     if (el.resultsArea && !el.resultsArea.hidden) {
       el.resultsArea.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }

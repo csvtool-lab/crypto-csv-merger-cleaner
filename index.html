@@ -499,9 +499,10 @@
     var t=ev.target;
     if(t&&t.type==="file"&&t.files&&t.files.length){trialSent=true;send(location.pathname+"#trial");}
   },true);
+  var sampleSent=false;
   document.addEventListener("click",function(ev){
-    if(trialSent)return;
-    if(ev.target&&ev.target.closest&&ev.target.closest("#btn-sample")){trialSent=true;send(location.pathname+"#trial");}
+    if(sampleSent)return;
+    if(ev.target&&ev.target.closest&&ev.target.closest("#btn-sample")){sampleSent=true;send(location.pathname+"#sample");}
   },true);
 }catch(e){}})();
 </script>
